@@ -45,7 +45,7 @@ async function openGame() {
         assert(context, "WebView browser context missing");
         const page = context.pages().find(candidate => !candidate.isClosed())
             || await context.waitForEvent("page", { timeout: 10000 });
-        return { browser, context, page, port };
+        return { browser, page, port };
     } catch (error) {
         await browser?.close();
         adb("forward", "--remove", "tcp:" + port);
@@ -82,26 +82,13 @@ async function readyGame() {
 }
 
 async function play(verify) {
-    const { browser, context, page, port } = await readyGame();
+    const { browser, page, port } = await readyGame();
     try {
-        const session = await context.newCDPSession(page);
-        await verify(page, async selector => {
-            const control = page.locator(selector);
-            await expect(control, selector).toBeVisible();
-            await expect(control, selector).toBeEnabled();
-            await control.scrollIntoViewIfNeeded();
-            const point = await control.evaluate(element => {
-                const rect = element.getBoundingClientRect();
-                const x = rect.left + rect.width / 2;
-                const y = rect.top + rect.height / 2;
-                return element.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
-            });
-            assert(point, `Touch target clipped or obstructed: ${selector}`);
-            await session.send("Input.dispatchTouchEvent", {
-                type: "touchStart", touchPoints: [point],
-            });
-            await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-        });
+        // Wait for a stable, unobstructed hit target before sending real touch input.
+        await verify(page, selector => page.locator(selector).tap({ timeout: 30000 }));
+    } catch (error) {
+        screenshot("play-failure");
+        throw error;
     } finally {
         await browser.close();
         adb("forward", "--remove", "tcp:" + port);
