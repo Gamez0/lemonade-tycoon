@@ -29,7 +29,10 @@ async function openGame() {
         }
     }, { timeout: 30000 }).toBe(true);
     const port = adb("forward", "tcp:0", "localabstract:webview_devtools_remote_" + pid);
-    const browser = await chromium.connectOverCDP("http://127.0.0.1:" + port, { timeout: 30000 });
+    // Android WebView exposes CDP but does not implement browser-context overrides.
+    const browser = await chromium.connectOverCDP("http://127.0.0.1:" + port, {
+        noDefaults: true, timeout: 30000,
+    });
     const context = browser.contexts()[0];
     assert(context, "WebView browser context missing");
     const page = context.pages()[0] || await context.waitForEvent("page", { timeout: 30000 });
