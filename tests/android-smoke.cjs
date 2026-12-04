@@ -45,7 +45,7 @@ async function openGame() {
         assert(context, "WebView browser context missing");
         const page = context.pages().find(candidate => !candidate.isClosed())
             || await context.waitForEvent("page", { timeout: 10000 });
-        return { browser, page, port };
+        return { browser, context, page, port };
     } catch (error) {
         await browser?.close();
         adb("forward", "--remove", "tcp:" + port);
@@ -82,10 +82,33 @@ async function readyGame() {
 }
 
 async function play(verify) {
-    const { browser, page, port } = await readyGame();
+    const { browser, context, page, port } = await readyGame();
     try {
-        // Wait for a stable, unobstructed hit target before sending real touch input.
-        await verify(page, selector => page.locator(selector).tap({ timeout: 30000 }));
+        const session = await context.newCDPSession(page);
+        await verify(page, async selector => {
+            const control = page.locator(selector);
+            await expect(control, selector).toBeVisible();
+            await expect(control, selector).toBeEnabled();
+
+            // Keep the native WebView defaults and allow layout to settle after
+            // screen changes. A visible element can still be offscreen or covered.
+            let point;
+            await expect.poll(async () => {
+                point = await control.evaluate(element => {
+                    element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+                    const rect = element.getBoundingClientRect();
+                    const x = rect.left + rect.width / 2;
+                    const y = rect.top + rect.height / 2;
+                    return element.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+                }, { timeout: 2000 });
+                return point !== null;
+            }, { message: `Touch target clipped or obstructed: ${selector}` }).toBe(true);
+
+            await session.send("Input.dispatchTouchEvent", {
+                type: "touchStart", touchPoints: [point],
+            });
+            await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+        });
     } catch (error) {
         screenshot("play-failure");
         throw error;
