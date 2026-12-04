@@ -1,6 +1,6 @@
 # Cloud development handoff — 2026-10-05
 
-## Android internal build — 2026-12-05 KST
+## Android internal build — 2026-12-04 KST
 
 Started from remote main `105e3ef` on an isolated Android branch for the current
 game. PR #307 remains the earlier web-payload spike. The Android module wraps
