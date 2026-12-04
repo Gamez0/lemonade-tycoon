@@ -892,6 +892,12 @@ a {
     }
 }
 @media (max-width: 700px) and (any-pointer: coarse) {
+    html:not(.desktop) button {
+        touch-action: manipulation;
+    }
+    html:not(.desktop) :is(.purchase-actions button, #day-actions .primary, #scene-controls button) {
+        min-height: 44px;
+    }
     html:not(.desktop) .bundle-row {
         grid-template-columns: minmax(0, 1fr) auto 119px;
     }

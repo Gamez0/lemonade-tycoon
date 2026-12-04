@@ -102,7 +102,12 @@ async function play(verify) {
                     const rect = element.getBoundingClientRect();
                     const x = rect.left + rect.width / 2;
                     const y = rect.top + rect.height / 2;
-                    return element.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+                    if (!element.contains(document.elementFromPoint(x, y))) return null;
+                    const viewport = window.visualViewport;
+                    return {
+                        x: x - (viewport?.offsetLeft ?? 0),
+                        y: y - (viewport?.offsetTop ?? 0),
+                    };
                 }, { timeout: 2000 });
                 return point !== null;
             }, { message: `Touch target clipped or obstructed: ${selector}` }).toBe(true);
@@ -193,6 +198,10 @@ async function inspectSupport() {
                     await tap("#buy-order");
                     observations.order.afterBuy = await text("#message");
                     observations.order.capacity = await text("#capacity");
+                    observations.order.pendingAfterBuy = await text("#order-summary");
+                    observations.order.scale = (await readViewport(page)).scale;
+                    await expect(page.locator("#order-summary"), `Buy supplies on day ${day}`).toHaveText("Your order is empty.");
+                    await expect(page.locator("#capacity")).not.toHaveText("0 cups");
                     await tap("#open");
                     observations.order.afterOpen = await text("#message");
                     await expect(page.locator("#selling")).toBeVisible();
