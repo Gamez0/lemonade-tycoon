@@ -1,0 +1,107 @@
+name: Android internal debug APK
+on:
+    pull_request:
+        paths:
+            - 'android/**'
+            - 'src/**'
+            - 'vite/**'
+            - 'scripts/audit-desktop.cjs'
+            - 'scripts/desktop-assets.cjs'
+            - 'tests/android-smoke.cjs'
+            - 'package*.json'
+            - 'index.html'
+            - 'art/fonts/**'
+            - 'public/fonts/**'
+            - '.github/workflows/android-debug.yml'
+    workflow_dispatch:
+permissions:
+    contents: read
+jobs:
+    apk:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 20
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 22
+                  cache: npm
+            - uses: actions/setup-java@v5
+              with:
+                  distribution: temurin
+                  java-version: 17
+            - run: npm ci
+            - run: npm run build:android-assets
+            - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+              with:
+                  packages: platforms;android-35 build-tools;35.0.0
+            - run: ./gradlew --no-daemon :app:assembleDebug
+              working-directory: android
+            - name: Check package and packaged files
+              run: |
+                  apk=android/app/build/outputs/apk/debug/app-debug.apk
+                  "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$apk"
+                  python3 - "$apk" <<'PY'
+                  import pathlib, sys, zipfile
+
+                  root = pathlib.Path("android-dist")
+                  with zipfile.ZipFile(sys.argv[1]) as apk:
+                      for file in root.rglob("*"):
+                          if file.is_file():
+                              name = "assets/" + file.relative_to(root).as_posix()
+                              if apk.read(name) != file.read_bytes():
+                                  raise SystemExit(f"APK asset differs: {name}")
+                  PY
+                  sha256sum "$apk" | sed 's|android/app/build/outputs/apk/debug/||' > android/app/build/outputs/apk/debug/SHA256SUMS
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: android-debug-apk
+                  path: |
+                      android/app/build/outputs/apk/debug/app-debug.apk
+                      android/app/build/outputs/apk/debug/SHA256SUMS
+                  if-no-files-found: error
+                  retention-days: 14
+    emulator:
+        needs: apk
+        runs-on: ubuntu-24.04
+        timeout-minutes: 25
+        steps:
+            - uses: actions/checkout@v7
+            - uses: actions/setup-node@v7
+              with:
+                  node-version: 22
+                  cache: npm
+            - run: npm ci
+            - uses: actions/download-artifact@v8
+              with:
+                  name: android-debug-apk
+                  path: android-apk
+            - uses: actions/setup-java@v5
+              with:
+                  distribution: temurin
+                  java-version: 17
+            - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+              with:
+                  packages: platform-tools
+            - name: Enable KVM
+              run: |
+                  echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+                  sudo udevadm control --reload-rules
+                  sudo udevadm trigger --name-match=kvm
+            - uses: ReactiveCircus/android-emulator-runner@b530d96654c385303d652368551fb075bc2f0b6b # v2.35.0
+              with:
+                  api-level: 35
+                  target: default
+                  arch: x86_64
+                  profile: pixel_6
+                  ram-size: 4096M
+                  emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
+                  disable-animations: true
+                  script: node tests/android-smoke.cjs android-apk/app-debug.apk
+            - uses: actions/upload-artifact@v7
+              if: always()
+              with:
+                  name: android-emulator-evidence
+                  path: test-results/android/
+                  if-no-files-found: ignore
+                  retention-days: 14

@@ -46,7 +46,8 @@
         "test:desktop:long-save": "node tests/desktop-long-save.cjs",
         "build:desktop": "vite build --config vite/config.desktop.mjs && node scripts/audit-desktop.cjs desktop-dist",
         "test:release": "node --test tests/release.cjs",
-        "release:manifest": "node scripts/release-manifest.cjs"
+        "release:manifest": "node scripts/release-manifest.cjs",
+        "build:android-assets": "vite build --config vite/config.android.mjs && node scripts/audit-desktop.cjs android-dist"
     },
     "devDependencies": {
         "@electron/packager": "^20.3.0",

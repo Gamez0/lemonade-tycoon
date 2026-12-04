@@ -1,5 +1,20 @@
 # Cloud development handoff — 2026-10-05
 
+## Android internal build — 2026-12-04 KST
+
+Started from remote main `105e3ef` on an isolated Android branch for the current
+game. PR #307 remains the earlier web-payload spike. The Android module wraps
+the audited production reboot in a local WebView and adds an APK workflow
+with a separate emulator job. PR #312's APK build and API 35 offline touch
+run passed, including a force-stop and restore of day 2, cash and the report.
+Download links, Windows regression evidence and pending physical-device
+acceptance are tracked in [Android internal build](android-internal.md).
+The [Android release roadmap](android-roadmap.md) links five GitHub milestones
+and 18 issues. The [Android execution queue](https://github.com/users/Gamez0/projects/2/views/11)
+shows task 020 as Ready. Diagnose the emulator failure on `d54a159` and verify
+the current candidate before integrating the baseline. [Issue #314](https://github.com/Gamez0/lemonade-tycoon/issues/314)
+
+
 ## Recipe learning guidance — 2026-11-04 KST / #294
 
 Preparation drops the predicted taste percentage while retaining cooling,

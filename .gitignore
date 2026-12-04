@@ -33,3 +33,7 @@ playwright-report/
 *.sw?
 desktop-dist/
 .local-m4/
+android-dist/
+/android/.gradle/
+/android/**/build/
+/android/local.properties
