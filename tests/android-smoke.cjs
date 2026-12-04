@@ -84,7 +84,9 @@ async function readyGame() {
 }
 
 async function play(verify) {
+    const launchedAt = performance.now();
     const { browser, context, page, port } = await readyGame();
+    const menuReadyMs = Math.round(performance.now() - launchedAt);
     try {
         const session = await context.newCDPSession(page);
         await verify(page, async selector => {
@@ -116,7 +118,7 @@ async function play(verify) {
                 type: "touchStart", touchPoints: [point],
             });
             await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-        }, session);
+        }, session, menuReadyMs);
     } catch (error) {
         screenshot("play-failure");
         throw error;
@@ -124,6 +126,43 @@ async function play(verify) {
         await browser.close();
         adb("forward", "--remove", "tcp:" + port);
     }
+}
+
+async function observeAudio(page, tap, observations) {
+    // Observe the real Web Audio context even on the headless emulator.
+    await page.evaluate(() => {
+        const createOscillator = AudioContext.prototype.createOscillator;
+        window.androidSmokeAudio = { notes: 0 };
+        AudioContext.prototype.createOscillator = function () {
+            const oscillator = createOscillator.call(this);
+            window.androidSmokeAudio.context = this;
+            window.androidSmokeAudio.notes += 1;
+            return oscillator;
+        };
+    });
+    const audio = () => page.evaluate(() => ({
+        state: window.androidSmokeAudio.context?.state,
+        notes: window.androidSmokeAudio.notes,
+        hidden: document.hidden,
+        focused: document.hasFocus(),
+    }));
+    await tap("#menu-continue");
+    await expect.poll(audio).toMatchObject({ state: "running", hidden: false, focused: true });
+    observations.audioStarted = await audio();
+
+    adb("shell", "input", "keyevent", "KEYCODE_HOME");
+    try {
+        await expect.poll(audio).toMatchObject({ state: "suspended", hidden: true });
+        observations.audioBackgrounded = await audio();
+    } finally {
+        adb("shell", "am", "start", "-W", "-n", activity);
+    }
+    await expect.poll(async () => {
+        const current = await audio();
+        return current.state === "running" && !current.hidden && current.focused
+            && current.notes > observations.audioBackgrounded.notes;
+    }, { message: "Music must resume after returning without another tap" }).toBe(true);
+    observations.audioResumed = await audio();
 }
 
 async function inspectSupport() {
@@ -438,6 +477,7 @@ async function main() {
     fs.mkdirSync(evidence, { recursive: true });
     let cash;
     let report;
+    const observations = {};
     try {
         adb("install", "-r", process.argv[mode === "lifecycle" ? 4 : 2]);
         adb("shell", "pm", "clear", app);
@@ -451,8 +491,9 @@ async function main() {
         }
         adb("shell", "svc", "wifi", "disable");
         adb("shell", "svc", "data", "disable");
-        await play(async (page, tap) => {
-            await tap("#menu-continue");
+        await play(async (page, tap, _session, menuReadyMs) => {
+            observations.menuReadyMs = menuReadyMs;
+            await observeAudio(page, tap, observations);
             await expect(page.locator("#day")).toHaveText("01");
             await expect(page.locator("canvas")).toBeVisible();
             await tap('[data-page="supplies"]');
@@ -465,6 +506,27 @@ async function main() {
             screenshot("01-preparation");
             await tap("#open");
             await expect(page.locator("#selling")).toBeVisible();
+            observations.sellingFrames = await page.evaluate(() => new Promise(resolve => {
+                const intervals = [];
+                let previous;
+                let frame;
+                const timeout = setTimeout(() => {
+                    cancelAnimationFrame(frame);
+                    resolve({ count: intervals.length, timedOut: true });
+                }, 10000);
+                const sample = now => {
+                    if (previous !== undefined) intervals.push(now - previous);
+                    previous = now;
+                    if (intervals.length === 120) {
+                        clearTimeout(timeout);
+                        intervals.sort((a, b) => a - b);
+                        resolve({ count: intervals.length, p95Ms: intervals[113], maxMs: intervals[119] });
+                    } else {
+                        frame = requestAnimationFrame(sample);
+                    }
+                };
+                frame = requestAnimationFrame(sample);
+            }));
             screenshot("02-selling");
             await tap("#skip");
             await expect(page.locator("#results")).toBeVisible();
@@ -498,6 +560,9 @@ async function main() {
             console.log(line);
         }
         if (mode === "baseline") {
+            const measurements = JSON.stringify(observations, null, 2);
+            fs.writeFileSync(`${evidence}/startup-audio-frames.json`, measurements);
+            console.log("Android startup, audio and selling observations:", measurements);
             adb("shell", "svc", "wifi", "enable");
             adb("shell", "svc", "data", "enable");
         }
