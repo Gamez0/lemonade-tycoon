@@ -14,6 +14,11 @@ on:
             - 'public/fonts/**'
             - '.github/workflows/android-debug.yml'
     workflow_dispatch:
+        inputs:
+            support_matrix:
+                description: Check small screens on the Android support range
+                type: boolean
+                default: false
 permissions:
     contents: read
 jobs:
@@ -83,6 +88,11 @@ jobs:
                   retention-days: 14
     emulator:
         needs: apk
+        continue-on-error: ${{ matrix.mode != 'baseline' }}
+        strategy:
+            fail-fast: false
+            matrix:
+                include: ${{ fromJSON((inputs.support_matrix || contains(github.event.pull_request.labels.*.name, 'area:android')) && '[{"api":35,"mode":"baseline"},{"api":26,"mode":"portrait"},{"api":26,"mode":"landscape"},{"api":36,"mode":"portrait"},{"api":36,"mode":"landscape"}]' || '[{"api":35,"mode":"baseline"}]') }}
         runs-on: ubuntu-24.04
         timeout-minutes: 25
         steps:
@@ -110,18 +120,18 @@ jobs:
                   sudo udevadm trigger --name-match=kvm
             - uses: ReactiveCircus/android-emulator-runner@b530d96654c385303d652368551fb075bc2f0b6b # v2.35.0
               with:
-                  api-level: 35
+                  api-level: ${{ matrix.api }}
                   target: default
                   arch: x86_64
                   profile: pixel_6
                   ram-size: 4096M
                   emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
                   disable-animations: true
-                  script: node tests/android-smoke.cjs android-apk/app-debug.apk
+                  script: node tests/android-smoke.cjs android-apk/app-debug.apk ${{ matrix.mode }}
             - uses: actions/upload-artifact@v7
               if: always()
               with:
-                  name: android-emulator-evidence
+                  name: ${{ matrix.mode == 'baseline' && 'android-emulator-evidence' || format('android-support-api{0}-{1}', matrix.api, matrix.mode) }}
                   path: test-results/android/
                   if-no-files-found: ignore
                   retention-days: 14
