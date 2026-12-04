@@ -30,13 +30,33 @@ jobs:
               with:
                   distribution: temurin
                   java-version: 17
+                  cache: gradle
             - run: npm ci
             - run: npm run build:android-assets
             - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
               with:
                   packages: platforms;android-35 build-tools;35.0.0
-            - run: ./gradlew --no-daemon :app:assembleDebug
+            - name: Assemble debug APK
+              shell: bash
               working-directory: android
+              run: |
+                  log=$(mktemp)
+                  trap 'rm -f "$log"' EXIT
+                  for attempt in 1 2 3; do
+                      if ./gradlew --no-daemon :app:assembleDebug 2>&1 | tee "$log"; then
+                          exit 0
+                      else
+                          status=$?
+                      fi
+
+                      if (( attempt == 3 )) || ! grep -Eq 'https://repo[.]maven[.]apache[.]org/.*status code 429' "$log"; then
+                          exit "$status"
+                      fi
+
+                      delay=$((30 * attempt))
+                      echo "::warning::Maven Central returned HTTP 429. Retrying Gradle in ${delay}s."
+                      sleep "$delay"
+                  done
             - name: Check package and packaged files
               run: |
                   apk=android/app/build/outputs/apk/debug/app-debug.apk
