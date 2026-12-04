@@ -1,5 +1,17 @@
 # Cloud development handoff — 2026-10-05
 
+## Android bilingual controls and system text — 2026-12-05 KST
+
+[PR #340](https://github.com/Gamez0/lemonade-tycoon/pull/340) covers English
+and Korean accessible names and a Korean touch flow after changing Android's
+system font scale to 130%. The first API 35 run measured the Help label growing
+from 12.95 to 16.76 CSS px. It stopped before day 2 sales with depleted stock,
+so the flow now buys fresh ingredients before opening. The two focused local
+browser tests for locale changes and narrow Korean layouts passed.
+
+Target-device performance, audio output, readability and TalkBack remain in
+[issue #317](https://github.com/Gamez0/lemonade-tycoon/issues/317#issuecomment-7419108538).
+
 ## Android audio and performance — 2026-12-05 KST
 
 [PR #339](https://github.com/Gamez0/lemonade-tycoon/pull/339) adds startup,

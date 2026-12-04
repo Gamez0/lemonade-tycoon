@@ -165,6 +165,46 @@ async function observeAudio(page, tap, observations) {
     observations.audioResumed = await audio();
 }
 
+async function helpLabelHeight(page) {
+    return page.locator("#help-open").evaluate(button => {
+        const range = document.createRange();
+        range.selectNodeContents(button);
+        return range.getBoundingClientRect().height;
+    });
+}
+
+async function verifyKoreanControls(page, tap) {
+    await tap("#help-open");
+    await page.locator("#language").selectOption("ko");
+    await expect(page.locator("html")).toHaveAttribute("lang", "ko");
+    await tap("#help-close");
+    await tap('[data-page="supplies"]');
+
+    const add = page.locator('[data-bundle="0"][data-delta="1"]');
+    const remove = page.locator('[data-bundle="0"][data-delta="-1"]');
+    await expect(add).toHaveAccessibleName(/^레몬 \d+개 묶음 추가$/);
+    await expect(remove).toHaveAccessibleName(/^레몬 \d+개 묶음 빼기$/);
+    await expect(remove).toBeDisabled();
+    await tap('[data-bundle="0"][data-delta="1"]');
+    await expect(remove).toBeEnabled();
+    await tap('[data-bundle="0"][data-delta="-1"]');
+    await expect(remove).toBeDisabled();
+    for (const item of ["lemon", "sugar", "ice", "cup"]) {
+        await tap(`[data-supply="${item}"]`);
+        await tap('[data-bundle="0"][data-delta="1"]');
+    }
+    await tap("#buy-order");
+    await expect(page.locator("#order-summary")).toHaveText("주문이 비어 있어요.");
+    await expect(page.locator("#open")).toHaveAccessibleName(/^영업 시작/);
+    screenshot("06-korean-large-text");
+    await tap("#open");
+    await expect(page.locator("#selling"), "Day 2 must enter sales before checking Skip").toBeVisible();
+    await expect(page.locator("#skip")).toHaveAccessibleName("바로 정산");
+    await tap("#skip");
+    await expect(page.locator("#result-intro")).toContainText("2일차");
+    screenshot("07-korean-large-text-report");
+}
+
 async function inspectSupport() {
     const observations = {
         mode,
@@ -477,6 +517,7 @@ async function main() {
     fs.mkdirSync(evidence, { recursive: true });
     let cash;
     let report;
+    let originalFontScale;
     const observations = {};
     try {
         adb("install", "-r", process.argv[mode === "lifecycle" ? 4 : 2]);
@@ -491,6 +532,7 @@ async function main() {
         }
         adb("shell", "svc", "wifi", "disable");
         adb("shell", "svc", "data", "disable");
+        originalFontScale = adb("shell", "settings", "get", "system", "font_scale");
         await play(async (page, tap, _session, menuReadyMs) => {
             observations.menuReadyMs = menuReadyMs;
             await observeAudio(page, tap, observations);
@@ -538,9 +580,11 @@ async function main() {
             await tap('[data-page="recipe"]');
             await expect(page.locator("#day")).toHaveText("02");
             cash = await page.locator("#cash").textContent();
+            observations.defaultTextHeight = await helpLabelHeight(page);
             screenshot("04-next-day");
         });
 
+        adb("shell", "settings", "put", "system", "font_scale", "1.3");
         adb("shell", "am", "force-stop", app);
         assert.throws(() => adb("shell", "pidof", app), "App process survived force-stop");
         await play(async (page, tap) => {
@@ -551,8 +595,15 @@ async function main() {
             await expect(page.locator("#result-intro")).toContainText("Day 1");
             await expect(page.locator("#result-values dd")).toHaveText(report);
             screenshot("05-restored-report");
+            observations.enlargedTextHeight = await helpLabelHeight(page);
+            assert(observations.enlargedTextHeight > observations.defaultTextHeight,
+                "Android font scaling did not enlarge the visible Help label");
+            await tap('[data-page="supplies"]');
+            await expect(page.locator('[data-bundle="0"][data-delta="1"]'))
+                .toHaveAccessibleName(/^Add bundle of \d+ Lemon units$/);
+            await verifyKoreanControls(page, tap);
         });
-        console.log("Offline touch flow passed: preparation, sale, report, day 2, force-stop and restore.");
+        console.log("Offline touch flow passed: sale, restore, and bilingual controls at 130% system text.");
     } finally {
         const log = adb("logcat", "-d", "-t", "2000");
         fs.writeFileSync(`${evidence}/logcat.txt`, log);
@@ -560,6 +611,8 @@ async function main() {
             console.log(line);
         }
         if (mode === "baseline") {
+            if (originalFontScale === "null") adb("shell", "settings", "delete", "system", "font_scale");
+            else if (originalFontScale !== undefined) adb("shell", "settings", "put", "system", "font_scale", originalFontScale);
             const measurements = JSON.stringify(observations, null, 2);
             fs.writeFileSync(`${evidence}/startup-audio-frames.json`, measurements);
             console.log("Android startup, audio and selling observations:", measurements);
