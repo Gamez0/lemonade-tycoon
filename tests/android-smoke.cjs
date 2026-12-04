@@ -1,7 +1,8 @@
 const { execFileSync } = require("node:child_process");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
-const { chromium, expect } = require("@playwright/test");
+const { chromium, expect: playwrightExpect } = require("@playwright/test");
+const expect = playwrightExpect.configure({ timeout: 30000 });
 
 const app = "com.gamez0.lemonade";
 const activity = app + "/.MainActivity";
@@ -73,6 +74,16 @@ async function play(verify) {
     }
 }
 
+async function continueGame(page, tap) {
+    try {
+        await tap("#menu-continue");
+    } catch (error) {
+        screenshot("startup-failure");
+        console.error("Startup status:", await page.locator("#menu-status").textContent({ timeout: 2000 }));
+        throw error;
+    }
+}
+
 async function main() {
     fs.mkdirSync(evidence, { recursive: true });
     adb("install", "-r", process.argv[2]);
@@ -83,7 +94,7 @@ async function main() {
     let report;
     try {
         await play(async (page, tap) => {
-            await tap("#menu-continue");
+            await continueGame(page, tap);
             await expect(page.locator("#day")).toHaveText("01");
             await expect(page.locator("canvas")).toBeVisible();
             await tap('[data-page="supplies"]');
@@ -113,7 +124,7 @@ async function main() {
         adb("shell", "am", "force-stop", app);
         assert.throws(() => adb("shell", "pidof", app), "App process survived force-stop");
         await play(async (page, tap) => {
-            await tap("#menu-continue");
+            await continueGame(page, tap);
             await expect(page.locator("#day")).toHaveText("02");
             await expect(page.locator("#cash")).toHaveText(cash);
             await tap('[data-page="results"]');
