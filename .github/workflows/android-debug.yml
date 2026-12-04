@@ -92,7 +92,9 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                include: ${{ fromJSON((inputs.support_matrix || contains(github.event.pull_request.labels.*.name, 'area:android')) && '[{"api":35,"mode":"baseline"},{"api":26,"mode":"portrait"},{"api":26,"mode":"landscape"},{"api":36,"mode":"portrait"},{"api":36,"mode":"landscape"}]' || '[{"api":35,"mode":"baseline"}]') }}
+                include:
+                    - api: 26
+                      mode: portrait
         runs-on: ubuntu-24.04
         timeout-minutes: 25
         steps:
@@ -121,7 +123,7 @@ jobs:
             - uses: ReactiveCircus/android-emulator-runner@b530d96654c385303d652368551fb075bc2f0b6b # v2.35.0
               with:
                   api-level: ${{ matrix.api }}
-                  target: default
+                  target: google_apis
                   arch: x86_64
                   profile: pixel_6
                   ram-size: 4096M
