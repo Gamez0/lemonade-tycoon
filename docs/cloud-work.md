@@ -1,5 +1,19 @@
 # Cloud development handoff — 2026-10-05
 
+## Android audio and performance — 2026-12-05 KST
+
+[PR #339](https://github.com/Gamez0/lemonade-tycoon/pull/339) adds startup,
+audio and selling-frame observations to the API 35 smoke test. The
+[first run](https://github.com/Gamez0/lemonade-tycoon/actions/runs/47381064588)
+passed APK packaging and the emulator flow, including suspension after Home
+and new notes after foregrounding without another tap. The startup time includes
+ADB and CDP setup. The soundless emulator verifies Web Audio behavior.
+
+Local simulation (125 tests), typecheck, reboot lint and Android asset audit
+passed. [Issue #317](https://github.com/Gamez0/lemonade-tycoon/issues/317)
+remains open for target-device performance criteria and measurements, audible
+playback, Korean and English readability, system font scaling and TalkBack.
+
 ## Android internal build — 2026-12-04 KST
 
 Started from remote main `105e3ef` on an isolated Android branch for the current

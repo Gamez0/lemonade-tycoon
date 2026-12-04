@@ -560,7 +560,9 @@ async function main() {
             console.log(line);
         }
         if (mode === "baseline") {
-            fs.writeFileSync(`${evidence}/startup-audio-frames.json`, JSON.stringify(observations, null, 2));
+            const measurements = JSON.stringify(observations, null, 2);
+            fs.writeFileSync(`${evidence}/startup-audio-frames.json`, measurements);
+            console.log("Android startup, audio and selling observations:", measurements);
             adb("shell", "svc", "wifi", "enable");
             adb("shell", "svc", "data", "enable");
         }
