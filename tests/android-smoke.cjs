@@ -64,7 +64,8 @@ async function readyGame() {
         page.on("requestfailed", request => console.error("WebView request failed:", request.url(), request.failure()));
         try {
             await page.waitForURL(gameUrl, { timeout: 10000 });
-            await expect(page.locator("#menu-continue")).toBeEnabled({ timeout: Math.max(1000, deadline - Date.now()) });
+            await expect(page.locator(mode === "baseline" ? "#menu-continue" : "#menu-new"))
+                .toBeEnabled({ timeout: Math.max(1000, deadline - Date.now()) });
             return game;
         } catch (error) {
             const replaced = page.isClosed() || !browser.isConnected();
@@ -157,25 +158,8 @@ async function inspectSupport() {
             adb("shell", "input", "keyevent", "4");
             observations.keyboard.shownAfterBack = keyboardShown();
             observations.keyboard.formAfterBack = await page.locator("#menu-create").isVisible().catch(() => false);
-            if (observations.keyboard.formAfterBack) {
-                await tap("#menu-cancel");
-            } else {
-                await expect(page.locator("#menu-continue")).toBeVisible();
-            }
-
-            await tap("#menu-continue");
+            await tap("#menu-create button[type=submit]");
             await expect(page.locator("#day")).toHaveText("01");
-            const { width, height } = await readViewport(page);
-            const x = width / 2, y = height / 2;
-            const touchPoints = gap => [{ x: x - gap, y }, { x: x + gap, y }];
-            await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touchPoints(25) });
-            for (const gap of [40, 55, 70, 85]) {
-                await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touchPoints(gap) });
-            }
-            await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-            observations.pinchScale = (await readViewport(page)).scale;
-            screenshot("03-after-pinch");
-
             const before = (await readViewport(page)).scroll;
             adb("shell", "input", "swipe", landscape ? "540" : "320", landscape ? "480" : "820",
                 landscape ? "540" : "320", landscape ? "230" : "330", "350");
@@ -195,9 +179,20 @@ async function inspectSupport() {
                 await expect(page.locator("#result-intro")).toContainText(`Day ${day} ·`);
                 observations.daysCompleted.push(day);
                 screenshot(`report-day-${day}`);
-                await tap("#next");
+                await tap('[data-page="recipe"]');
             }
             await expect(page.locator("#day")).toHaveText("04");
+            const { width, height } = await readViewport(page);
+            const x = width / 2, y = height / 2;
+            const touchPoints = gap => [{ x: x - gap, y }, { x: x + gap, y }];
+            await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touchPoints(25) });
+            for (const gap of [40, 55, 70, 85]) {
+                await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touchPoints(gap) });
+            }
+            await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+            observations.pinchScale = (await readViewport(page)).scale;
+            screenshot("after-pinch");
+
             adb("shell", "input", "keyevent", "4");
             observations.activityAfterBack = adb("shell", "dumpsys", "activity", "activities")
                 .split("\n").filter(line => /mResumedActivity|topResumedActivity/.test(line)).map(line => line.trim());
