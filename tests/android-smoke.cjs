@@ -25,7 +25,6 @@ function screenshot(name) {
 }
 
 async function openGame() {
-    adb("shell", "am", "start", "-W", "-n", activity);
     let pid;
     await expect.poll(() => {
         try {
@@ -37,23 +36,53 @@ async function openGame() {
     }, { timeout: 30000 }).toBe(true);
     const port = adb("forward", "tcp:0", "localabstract:webview_devtools_remote_" + pid);
     // Android WebView exposes CDP but does not implement browser-context overrides.
-    const browser = await chromium.connectOverCDP("http://127.0.0.1:" + port, {
-        noDefaults: true, timeout: 30000,
-    });
-    const context = browser.contexts()[0];
-    assert(context, "WebView browser context missing");
-    const page = context.pages()[0] || await context.waitForEvent("page", { timeout: 30000 });
-    page.on("pageerror", error => console.error("WebView page error:", error.message));
-    page.on("response", response => {
-        if (response.status() >= 400) console.error("WebView asset error:", response.status(), response.url());
-    });
-    page.on("requestfailed", request => console.error("WebView request failed:", request.url(), request.failure()));
-    await page.waitForURL(gameUrl, { timeout: 30000 });
-    return { browser, context, page, port };
+    let browser;
+    try {
+        browser = await chromium.connectOverCDP("http://127.0.0.1:" + port, {
+            noDefaults: true, timeout: 10000,
+        });
+        const context = browser.contexts()[0];
+        assert(context, "WebView browser context missing");
+        const page = context.pages().find(candidate => !candidate.isClosed())
+            || await context.waitForEvent("page", { timeout: 10000 });
+        return { browser, context, page, port };
+    } catch (error) {
+        await browser?.close();
+        adb("forward", "--remove", "tcp:" + port);
+        throw error;
+    }
+}
+
+async function readyGame() {
+    adb("shell", "am", "start", "-W", "-n", activity);
+    const deadline = Date.now() + 45000;
+    for (;;) {
+        const game = await openGame();
+        const { browser, page, port } = game;
+        page.on("pageerror", error => console.error("WebView page error:", error.message));
+        page.on("requestfailed", request => console.error("WebView request failed:", request.url(), request.failure()));
+        try {
+            await page.waitForURL(gameUrl, { timeout: 10000 });
+            await expect(page.locator("#menu-continue")).toBeEnabled({ timeout: Math.max(1000, deadline - Date.now()) });
+            return game;
+        } catch (error) {
+            const replaced = page.isClosed() || !browser.isConnected();
+            if (!replaced) {
+                screenshot("startup-failure");
+                console.error("Startup status:", await page.locator("#menu-status").textContent({ timeout: 2000 }).catch(() => "Unavailable"));
+            }
+            await browser.close();
+            adb("forward", "--remove", "tcp:" + port);
+            if (!replaced || Date.now() >= deadline) throw error;
+            // Android can recreate the Activity at launch. Follow its new page
+            // without relaunching or resetting the app.
+            console.log("WebView target replaced during startup; reconnecting.");
+        }
+    }
 }
 
 async function play(verify) {
-    const { browser, context, page, port } = await openGame();
+    const { browser, context, page, port } = await readyGame();
     try {
         const session = await context.newCDPSession(page);
         await verify(page, async selector => {
@@ -79,23 +108,6 @@ async function play(verify) {
     }
 }
 
-async function continueGame(page, tap) {
-    try {
-        await tap("#menu-continue");
-    } catch (error) {
-        screenshot("startup-failure");
-        if (page.isClosed()) throw error;
-        console.error("Startup status:", await page.locator("#menu-status").textContent({ timeout: 2000 }));
-        console.error("Startup details:", await page.evaluate(() => ({
-            company: document.querySelector(".menu-save-details")?.textContent,
-            canvas: Boolean(document.querySelector("canvas")),
-            saveStatus: document.querySelector("#save-status")?.textContent,
-            loadedPngs: performance.getEntriesByType("resource").filter(entry => entry.name.endsWith(".png")).length,
-        })));
-        throw error;
-    }
-}
-
 async function main() {
     fs.mkdirSync(evidence, { recursive: true });
     adb("install", "-r", process.argv[2]);
@@ -106,7 +118,7 @@ async function main() {
     let report;
     try {
         await play(async (page, tap) => {
-            await continueGame(page, tap);
+            await tap("#menu-continue");
             await expect(page.locator("#day")).toHaveText("01");
             await expect(page.locator("canvas")).toBeVisible();
             await tap('[data-page="supplies"]');
@@ -136,7 +148,7 @@ async function main() {
         adb("shell", "am", "force-stop", app);
         assert.throws(() => adb("shell", "pidof", app), "App process survived force-stop");
         await play(async (page, tap) => {
-            await continueGame(page, tap);
+            await tap("#menu-continue");
             await expect(page.locator("#day")).toHaveText("02");
             await expect(page.locator("#cash")).toHaveText(cash);
             await tap('[data-page="results"]');

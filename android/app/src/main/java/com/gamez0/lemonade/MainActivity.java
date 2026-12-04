@@ -7,6 +7,7 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.view.ViewGroup;
 
 import androidx.webkit.WebViewAssetLoader;
 
@@ -15,6 +16,8 @@ public final class MainActivity extends Activity {
     private static final String GAME_URL =
             "https://" + WebViewAssetLoader.DEFAULT_DOMAIN + GAME_PATH + "index.html";
 
+    private WebView game;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -22,7 +25,7 @@ public final class MainActivity extends Activity {
         WebViewAssetLoader assets = new WebViewAssetLoader.Builder()
                 .addPathHandler(GAME_PATH, new WebViewAssetLoader.AssetsPathHandler(this))
                 .build();
-        WebView game = new WebView(this);
+        game = new WebView(this);
         game.getSettings().setJavaScriptEnabled(true);
         game.getSettings().setDomStorageEnabled(true);
         game.getSettings().setAllowFileAccess(false);
@@ -48,5 +51,15 @@ public final class MainActivity extends Activity {
         });
         setContentView(game);
         game.loadUrl(GAME_URL);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (game != null) {
+            ((ViewGroup) game.getParent()).removeView(game);
+            game.destroy();
+            game = null;
+        }
+        super.onDestroy();
     }
 }
