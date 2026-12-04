@@ -1,5 +1,14 @@
 # Cloud development handoff — 2026-10-05
 
+## Android internal build — 2026-12-05 KST
+
+Started from remote main `105e3ef` on an isolated Android branch for the current
+game. PR #307 remains the earlier web-payload spike. The Android module wraps
+the audited production reboot in a local WebView and adds an APK workflow
+with a separate emulator job. Build commands, checks and pending platform
+acceptance are tracked in [Android internal build](android-internal.md).
+
+
 ## Recipe learning guidance — 2026-11-04 KST / #294
 
 Preparation drops the predicted taste percentage while retaining cooling,

@@ -1,0 +1,35 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'com.gamez0.lemonade'
+    compileSdk 35
+    buildFeatures.buildConfig = true
+    defaultConfig {
+        applicationId 'com.gamez0.lemonade'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '0.2.0-alpha.27'
+    }
+    sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/game-assets'))
+}
+
+tasks.register('stageGameAssets', Sync) {
+    def game = rootProject.file('../android-dist')
+    from(game)
+    into(layout.buildDirectory.dir('generated/game-assets'))
+}
+tasks.named('preBuild').configure {
+    dependsOn('stageGameAssets')
+    doLast {
+        if (!rootProject.file('../android-dist/index.html').isFile()) {
+            throw new GradleException('Run npm run build:android-assets before assembling the APK.')
+        }
+    }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+}

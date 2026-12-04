@@ -1,0 +1,52 @@
+package com.gamez0.lemonade;
+
+import android.app.Activity;
+import android.net.Uri;
+import android.os.Bundle;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+
+import androidx.webkit.WebViewAssetLoader;
+
+public final class MainActivity extends Activity {
+    private static final String GAME_PATH = "/game/";
+    private static final String GAME_URL =
+            "https://" + WebViewAssetLoader.DEFAULT_DOMAIN + GAME_PATH + "index.html";
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        WebViewAssetLoader assets = new WebViewAssetLoader.Builder()
+                .addPathHandler(GAME_PATH, new WebViewAssetLoader.AssetsPathHandler(this))
+                .build();
+        WebView game = new WebView(this);
+        game.getSettings().setJavaScriptEnabled(true);
+        game.getSettings().setDomStorageEnabled(true);
+        game.getSettings().setAllowFileAccess(false);
+        game.getSettings().setAllowContentAccess(false);
+        WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
+        game.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                WebResourceResponse response = assets.shouldInterceptRequest(request.getUrl());
+                if (response != null) {
+                    return response;
+                }
+                return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, null);
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri url = request.getUrl();
+                return !"https".equals(url.getScheme())
+                        || !WebViewAssetLoader.DEFAULT_DOMAIN.equals(url.getAuthority())
+                        || !url.getPath().startsWith(GAME_PATH);
+            }
+        });
+        setContentView(game);
+        game.loadUrl(GAME_URL);
+    }
+}
