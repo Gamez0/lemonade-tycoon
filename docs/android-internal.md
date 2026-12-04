@@ -1,5 +1,7 @@
 # Android internal debug build
 
+See the [Android release roadmap](android-roadmap.md) for the next task and release acceptance gates.
+
 The Android app embeds the current Willow Lane Lemonade reboot. The Android Vite target uses the audited desktop asset set, including fonts and their license files. Android WebView serves those files at the stable app-local origin `https://appassets.androidplatform.net/game/`. The app declares no network permission and retains company saves in WebView DOM storage across launches. Keep the application ID and origin stable so future internal builds can read these saves. Clearing app data or uninstalling removes the saves.
 
 ## Build and verification
