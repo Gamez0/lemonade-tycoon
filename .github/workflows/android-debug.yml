@@ -129,7 +129,10 @@ jobs:
                   ram-size: 4096M
                   emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
                   disable-animations: true
-                  script: node tests/android-smoke.cjs android-apk/app-debug.apk ${{ matrix.mode }}
+                  script: |
+                      adb shell dumpsys webviewupdate
+                      timeout 90s sh -c 'until adb shell pm path android | grep -q package:; do sleep 3; done'
+                      node tests/android-smoke.cjs android-apk/app-debug.apk ${{ matrix.mode }}
             - uses: actions/upload-artifact@v7
               if: always()
               with:

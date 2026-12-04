@@ -11,7 +11,7 @@ const evidence = "test-results/android";
 const mode = process.argv[3] || "baseline";
 
 function adb(...args) {
-    return execFileSync("adb", args, { encoding: "utf8", timeout: 20000 }).trim();
+    return execFileSync("adb", args, { encoding: "utf8", timeout: args[0] === "install" ? 90000 : 20000 }).trim();
 }
 
 function screenshot(name) {
