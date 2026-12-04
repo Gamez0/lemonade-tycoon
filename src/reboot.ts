@@ -103,12 +103,12 @@ type DisplaySettings = { mode: "windowed" | "fullscreen"; width: number; height:
 const desktopApp = (window as Window & { desktopApp?: { setLanguage?(value: string): Promise<void>; quit(): Promise<void>; diagnostics(): Promise<unknown>; display(): Promise<DisplaySettings>; setDisplay(value: { mode: string; width: number; height: number }): Promise<DisplaySettings> } }).desktopApp;
 const desktopSave = (window as Window & { desktopSave?: AsyncSaveStorage & { onFlush(handler: (request?: boolean) => Promise<void>): void } }).desktopSave;
 const androidSave = (window as Window & {
-    androidSave?: { getItem: (key: string) => string | null; setItem: (key: string, value: string) => void };
+    androidSave?: { getItem: (key: string) => string | null | undefined; setItem: (key: string, value: string) => void };
 }).androidSave;
 const saveStorage = androidSave ? {
     getItem(key: string): string | null {
         const current = androidSave.getItem(key);
-        if (current !== null) return current;
+        if (typeof current === "string") return current;
         const legacy = localStorage.getItem(key);
         if (legacy !== null) androidSave.setItem(key, legacy);
         return legacy;
