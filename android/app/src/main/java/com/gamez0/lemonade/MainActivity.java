@@ -1,6 +1,7 @@
 package com.gamez0.lemonade;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Bundle;
@@ -23,6 +24,7 @@ public final class MainActivity extends Activity {
     private static final int MIN_WEBVIEW_MAJOR_VERSION = 92;
 
     private WebView game;
+    private BackupDocuments backups;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -47,6 +49,8 @@ public final class MainActivity extends Activity {
         game.getSettings().setAllowFileAccess(false);
         game.getSettings().setAllowContentAccess(false);
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
+        backups = new BackupDocuments(this);
+        backups.attach(game, "https://" + WebViewAssetLoader.DEFAULT_DOMAIN);
         game.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
@@ -88,6 +92,12 @@ public final class MainActivity extends Activity {
         message.setText(text);
         message.setTextSize(18);
         setContentView(message);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (backups != null) backups.onActivityResult(requestCode, resultCode, data);
     }
 
     @Override

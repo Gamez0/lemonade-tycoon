@@ -477,23 +477,59 @@ element("restart").addEventListener("blur", cancelRestart);
 element("restart").addEventListener("keydown", (event) => {
     if (event.key === "Escape") cancelRestart();
 });
+const androidBackup = (window as Window & {
+    androidBackup?: { postMessage: (message: string) => void; onmessage: ((event: MessageEvent<string>) => void) | null };
+}).androidBackup;
+let androidBackupPending = false;
+function requestAndroidBackup(request: { action: "import" } | { action: "export"; raw: string; name: string }): void {
+    if (!androidBackup || androidBackupPending || importing || closing) return;
+    androidBackupPending = true;
+    try {
+        androidBackup.postMessage(JSON.stringify(request));
+    } catch {
+        androidBackupPending = false;
+        text("save-status", "Backup file could not be opened.");
+    }
+}
+if (androidBackup) androidBackup.onmessage = event => {
+    if (!androidBackupPending) return;
+    androidBackupPending = false;
+    const result = JSON.parse(event.data) as { status: string; raw: string | null };
+    if (result.status === "imported" && result.raw !== null) importBackup(new Blob([result.raw]));
+    else if (result.status === "exported") text("save-status", "Save exported");
+    else if (result.status === "too-large") text("save-status", "Save file is too large.");
+    else if (result.status === "failed") text("save-status", "Backup file could not be opened.");
+};
+function pickBackup(): void {
+    if (androidBackup) requestAndroidBackup({ action: "import" });
+    else element<HTMLInputElement>("save-file").click();
+}
 element("export-save").addEventListener("click", () => {
     try {
         const raw = encodeSave(state.phase === "selling" ? openingCheckpoint! : state, history);
+        const name = `lemonade-tycoon-day-${state.day}.json`;
+        if (androidBackup) {
+            requestAndroidBackup({ action: "export", raw, name });
+            return;
+        }
         const url = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
         const link = document.createElement("a");
         link.href = url;
-        link.download = `lemonade-tycoon-day-${state.day}.json`;
+        link.download = name;
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         text("save-status", "Save exported");
     } catch (error) { text("save-status", error instanceof Error ? error.message : "Export failed"); }
 });
-element("import-save").addEventListener("click", () => element<HTMLInputElement>("save-file").click());
+element("import-save").addEventListener("click", pickBackup);
 element<HTMLInputElement>("save-file").addEventListener("change", (event) => {
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
-    if (!file || importing || closing) return;
+    input.value = "";
+    if (file) importBackup(file);
+});
+function importBackup(file: Blob): void {
+    if (importing || closing) return;
     importing = true;
     app.inert = true;
     menu.root.inert = true;
@@ -517,7 +553,6 @@ element<HTMLInputElement>("save-file").addEventListener("change", (event) => {
             text("save-status", "Imported save · saved on this device");
         } catch (error) { text("save-status", error instanceof Error ? error.message : "Import failed"); }
         finally {
-            input.value = "";
             importing = false;
             app.inert = menuOpen || closing;
             menu.root.inert = closing;
@@ -526,7 +561,7 @@ element<HTMLInputElement>("save-file").addEventListener("change", (event) => {
             if (menuOpen) void readCompanies().then(() => menu.show()).catch(error => menu.show(error.message));
         }
     })();
-});
+}
 function renderReport(): void {
     for (const button of document.querySelectorAll<HTMLButtonElement>("[data-report]"))
         button.setAttribute("aria-pressed", String(button.dataset.report === reportPage));
@@ -1062,7 +1097,7 @@ const menu = new StartMenu({
         pendingCompany = operation.catch(() => {});
         return operation;
     },
-    import: () => element<HTMLInputElement>("save-file").click(),
+    import: pickBackup,
 });
 const menuButton = document.createElement("button");
 menuButton.id = "main-menu"; menuButton.className = "text-button"; menuButton.textContent = "Main menu";

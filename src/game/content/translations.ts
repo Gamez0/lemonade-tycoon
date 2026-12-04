@@ -20,6 +20,7 @@ export const KOREAN: Readonly<Record<string, string>> = {
     "Your order is empty.": "주문이 비어 있어요.", "BUY": "구매", "CANCEL": "취소", "CANCEL RESERVATION": "예약 취소", "CONFIRM LOCATION": "장소 확정", "CANCEL ORDER": "주문 취소", "BUY ORDER": "주문 구매",
     "Estimated cost / cup": "한 잔 예상 원가", "Start day": "영업 시작", "START DAY": "영업 시작", "SKIP": "바로 정산", "Next day": "다음 날", "NEXT DAY": "다음 날", "Return to menu": "메뉴로",
     "Main menu": "메인 메뉴", "Help / Sound": "도움말 / 소리", "Help / Settings": "도움말 / 설정", "New business": "새 회사", "Confirm new business": "새 회사 확인", "Export save": "내보내기", "Import save": "가져오기", "Legacy game": "이전 버전",
+    "Backup file could not be opened.": "백업 파일을 열 수 없어요.",
     "Saved on this device": "이 기기에 저장됨", "Saved on this PC": "이 PC에 저장됨", "Save exported": "저장 파일을 내보냈어요", "Importing save...": "저장 파일을 가져오는 중...", "Imported save · saved on this device": "가져온 게임을 이 기기에 저장했어요", "Recovered from backup": "백업에서 복구됨",
     "Save could not be prepared · export a backup": "저장 준비 실패 · 백업을 내보내세요", "Storage unavailable · export a backup": "저장 공간을 사용할 수 없어요 · 백업을 내보내세요", "Save could not be restored": "저장 파일을 복원하지 못했어요", "Export failed": "내보내기 실패", "Import failed": "가져오기 실패",
     "Opening checkpoint queued · reload restarts this day": "개점 저장 중 · 다시 불러오면 오늘을 재시작해요", "Saved before opening · reload restarts this day": "개점 상태 저장됨 · 다시 불러오면 오늘을 재시작해요",
