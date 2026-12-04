@@ -210,17 +210,17 @@ async function inspectSupport() {
 
 async function main() {
     fs.mkdirSync(evidence, { recursive: true });
-    adb("install", "-r", process.argv[2]);
-    adb("shell", "pm", "clear", app);
-    adb("shell", "svc", "wifi", "disable");
-    adb("shell", "svc", "data", "disable");
     let cash;
     let report;
     try {
+        adb("install", "-r", process.argv[2]);
+        adb("shell", "pm", "clear", app);
         if (mode !== "baseline") {
             await inspectSupport();
             return;
         }
+        adb("shell", "svc", "wifi", "disable");
+        adb("shell", "svc", "data", "disable");
         await play(async (page, tap) => {
             await tap("#menu-continue");
             await expect(page.locator("#day")).toHaveText("01");
@@ -267,8 +267,10 @@ async function main() {
         for (const line of log.split("\n").filter(line => /CONSOLE|FATAL EXCEPTION|lmkd|am_kill|RenderProcessGone|chromium.*ERROR/i.test(line))) {
             console.log(line);
         }
-        adb("shell", "svc", "wifi", "enable");
-        adb("shell", "svc", "data", "enable");
+        if (mode === "baseline") {
+            adb("shell", "svc", "wifi", "enable");
+            adb("shell", "svc", "data", "enable");
+        }
     }
 }
 
