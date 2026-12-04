@@ -164,39 +164,51 @@ async function inspectSupport() {
             adb("shell", "input", "swipe", landscape ? "540" : "320", landscape ? "480" : "820",
                 landscape ? "540" : "320", landscape ? "230" : "330", "350");
             observations.scroll = { before, after: (await readViewport(page)).scroll };
-            for (let day = 1; day <= 3; day++) {
-                await expect(page.locator("#day")).toHaveText(String(day).padStart(2, "0"));
-                await tap('[data-page="supplies"]');
-                const items = day === 1 ? ["lemon", "sugar", "ice", "cup"] : ["lemon", "ice"];
-                for (const item of items) {
-                    await tap(`[data-supply="${item}"]`);
-                    await tap('[data-bundle="0"][data-delta="1"]');
+            try {
+                for (let day = 1; day <= 3; day++) {
+                    await expect(page.locator("#day")).toHaveText(String(day).padStart(2, "0"));
+                    await tap('[data-page="supplies"]');
+                    const items = day === 1 ? ["lemon", "sugar", "ice", "cup"] : ["lemon", "ice"];
+                    for (const item of items) {
+                        await tap(`[data-supply="${item}"]`);
+                        await tap('[data-bundle="0"][data-delta="1"]');
+                    }
+                    const text = selector => page.locator(selector).textContent({ timeout: 3000 });
+                    observations.order = { day, pending: await text("#order-summary") };
+                    await tap("#buy-order");
+                    observations.order.afterBuy = await text("#message");
+                    observations.order.capacity = await text("#capacity");
+                    await tap("#open");
+                    observations.order.afterOpen = await text("#message");
+                    await expect(page.locator("#selling")).toBeVisible();
+                    await tap("#skip");
+                    await expect(page.locator("#result-intro")).toContainText(`Day ${day} ·`);
+                    observations.daysCompleted.push(day);
+                    screenshot(`report-day-${day}`);
+                    await tap('[data-page="recipe"]');
                 }
-                await tap("#buy-order");
-                await tap("#open");
-                await expect(page.locator("#selling")).toBeVisible();
-                await tap("#skip");
-                await expect(page.locator("#result-intro")).toContainText(`Day ${day} ·`);
-                observations.daysCompleted.push(day);
-                screenshot(`report-day-${day}`);
-                await tap('[data-page="recipe"]');
-            }
-            await expect(page.locator("#day")).toHaveText("04");
-            const { width, height } = await readViewport(page);
-            const x = width / 2, y = height / 2;
-            const touchPoints = gap => [{ x: x - gap, y }, { x: x + gap, y }];
-            await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touchPoints(25) });
-            for (const gap of [40, 55, 70, 85]) {
-                await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touchPoints(gap) });
-            }
-            await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-            observations.pinchScale = (await readViewport(page)).scale;
-            screenshot("after-pinch");
+                await expect(page.locator("#day")).toHaveText("04");
+            } finally {
+                try {
+                    const { width, height } = await readViewport(page);
+                    const x = width / 2, y = height / 2;
+                    const touchPoints = gap => [{ x: x - gap, y }, { x: x + gap, y }];
+                    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touchPoints(25) });
+                    for (const gap of [40, 55, 70, 85]) {
+                        await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touchPoints(gap) });
+                    }
+                    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+                    observations.pinchScale = (await readViewport(page)).scale;
+                    screenshot("after-pinch");
 
-            adb("shell", "input", "keyevent", "4");
-            observations.activityAfterBack = adb("shell", "dumpsys", "activity", "activities")
-                .split("\n").filter(line => /mResumedActivity|topResumedActivity/.test(line)).map(line => line.trim());
-            screenshot("04-after-back");
+                    adb("shell", "input", "keyevent", "4");
+                    observations.activityAfterBack = adb("shell", "dumpsys", "activity", "activities")
+                        .split("\n").filter(line => /mResumedActivity|topResumedActivity/.test(line)).map(line => line.trim());
+                    screenshot("04-after-back");
+                } catch (error) {
+                    observations.pinchOrBackFailure = error.message;
+                }
+            }
         });
     } catch (error) {
         observations.failure = error.message;
