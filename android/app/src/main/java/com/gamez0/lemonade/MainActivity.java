@@ -1,6 +1,7 @@
 package com.gamez0.lemonade;
 
 import android.app.Activity;
+import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.WebResourceRequest;
@@ -18,20 +19,22 @@ public final class MainActivity extends Activity {
     private static final String GAME_URL =
             "https://" + WebViewAssetLoader.DEFAULT_DOMAIN + GAME_PATH + "index.html";
 
+    // The app uses crypto.randomUUID() when creating a new company (Chromium 92).
+    private static final int MIN_WEBVIEW_MAJOR_VERSION = 92;
+
     private WebView game;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        if (WebView.getCurrentWebViewPackage() == null) {
-            TextView message = new TextView(this);
-            int padding = Math.round(24 * getResources().getDisplayMetrics().density);
-            message.setGravity(Gravity.CENTER);
-            message.setPadding(padding, padding, padding, padding);
-            message.setText(R.string.webview_required);
-            message.setTextSize(18);
-            setContentView(message);
+        PackageInfo provider = WebView.getCurrentWebViewPackage();
+        if (provider == null) {
+            showWebViewMessage(R.string.webview_required);
+            return;
+        }
+        if (isOutdatedWebView(provider.versionName)) {
+            showWebViewMessage(R.string.webview_update_required);
             return;
         }
 
@@ -64,6 +67,27 @@ public final class MainActivity extends Activity {
         });
         setContentView(game);
         game.loadUrl(GAME_URL);
+    }
+
+    private static boolean isOutdatedWebView(String version) {
+        if (version == null) {
+            return false;
+        }
+        try {
+            return Integer.parseInt(version.split("[.]", 2)[0]) < MIN_WEBVIEW_MAJOR_VERSION;
+        } catch (NumberFormatException ignored) {
+            return false;
+        }
+    }
+
+    private void showWebViewMessage(int text) {
+        TextView message = new TextView(this);
+        int padding = Math.round(24 * getResources().getDisplayMetrics().density);
+        message.setGravity(Gravity.CENTER);
+        message.setPadding(padding, padding, padding, padding);
+        message.setText(text);
+        message.setTextSize(18);
+        setContentView(message);
     }
 
     @Override

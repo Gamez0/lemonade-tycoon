@@ -145,14 +145,18 @@ async function inspectSupport() {
         adb("shell", "wm", "density", "320");
         adb("shell", "settings", "put", "system", "accelerometer_rotation", "0");
         adb("shell", "settings", "put", "system", "user_rotation", landscape ? "1" : "0");
-        if (observations.webview.includes("Current WebView package is null")) {
+        const missingWebView = observations.webview.includes("Current WebView package is null");
+        const version = observations.webview.match(/Current WebView package \(name, version\): \([^,]+, (\d+)\./);
+        const outdatedWebView = version && Number(version[1]) < 92;
+        if (missingWebView || outdatedWebView) {
+            const expected = missingWebView ? "Android System WebView is required." : "Update Android System WebView or Chrome";
             adb("shell", "am", "start", "-W", "-n", activity);
             await expect.poll(() => {
                 adb("shell", "uiautomator", "dump", "/sdcard/lemonade-window.xml");
-                return adb("shell", "cat", "/sdcard/lemonade-window.xml").includes("Android System WebView is required.");
+                return adb("shell", "cat", "/sdcard/lemonade-window.xml").includes(expected);
             }).toBe(true);
-            observations.missingWebViewMessage = true;
-            screenshot("missing-webview");
+            observations.webViewMessage = missingWebView ? "missing" : "outdated";
+            screenshot("webview-required");
             return;
         }
 
