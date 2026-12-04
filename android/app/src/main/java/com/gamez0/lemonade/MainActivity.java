@@ -15,6 +15,8 @@ import android.widget.TextView;
 
 import androidx.webkit.WebViewAssetLoader;
 
+import java.util.Collections;
+
 public final class MainActivity extends Activity {
     private static final String GAME_PATH = "/game/";
     private static final String GAME_URL =
@@ -51,11 +53,17 @@ public final class MainActivity extends Activity {
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         backups = new BackupDocuments(this);
         backups.attach(game, "https://" + WebViewAssetLoader.DEFAULT_DOMAIN);
+        // Only bundled documents can load, with child frames disabled below.
+        game.addJavascriptInterface(new SaveFiles(this), "androidSave");
         game.setWebViewClient(new WebViewClient() {
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 WebResourceResponse response = assets.shouldInterceptRequest(request.getUrl());
                 if (response != null) {
+                    if ("text/html".equals(response.getMimeType())) {
+                        response.setResponseHeaders(Collections.singletonMap(
+                                "Content-Security-Policy", "frame-src 'none'; object-src 'none'; base-uri 'none'"));
+                    }
                     return response;
                 }
                 return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", null, null);
@@ -104,6 +112,7 @@ public final class MainActivity extends Activity {
     protected void onDestroy() {
         if (game != null) {
             ((ViewGroup) game.getParent()).removeView(game);
+            game.removeJavascriptInterface("androidSave");
             game.destroy();
             game = null;
         }

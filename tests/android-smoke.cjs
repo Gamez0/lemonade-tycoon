@@ -250,7 +250,7 @@ async function inspectSupport() {
 
 const saveKey = "lemonade-tycoon.reboot.save";
 const backupKey = "lemonade-tycoon.reboot.backup";
-const saveOnDevice = page => page.evaluate(key => localStorage.getItem(key), saveKey);
+const saveOnDevice = page => page.evaluate(key => (window.androidSave || localStorage).getItem(key), saveKey);
 
 async function verifyBusiness(page, document) {
     await expect(page.locator("#day")).toHaveText(String(document.state.day).padStart(2, "0"));
@@ -346,18 +346,33 @@ async function lifecycle() {
             settled = await saveOnDevice(page);
             assert.equal(JSON.parse(settled).history.length, 1);
             completed.push("force stop during sale restores the opening checkpoint");
-        });
-        stopGame();
-        await play(async (page, tap) => {
-            await restore(page, tap, settled);
-            await tap('[data-page="results"]');
-            await expect(page.locator("#result-intro")).toContainText("Day 1");
-            completed.push("force stop after settlement restores next day and the ledger");
+            // The previous APK uses WebView's buffered DOM storage. Allow its
+            // settled save to reach disk before testing the installed upgrade.
+            await new Promise(resolve => setTimeout(resolve, 7000));
         });
         stopGame();
         adb("install", "-r", process.argv[2]);
         assert.match(adb("shell", "dumpsys", "package", app), /versionCode=2\b/);
-        const exportName = "lemonade-tycoon-day-2.json";
+        await play(async (page, tap) => {
+            await restore(page, tap, settled);
+            await tap('[data-page="results"]');
+            await expect(page.locator("#result-intro")).toContainText("Day 1");
+            completed.push("upgrade from versionCode 1 to 2 preserves the business");
+            await tap('[data-page="supplies"]');
+            for (const item of ["lemon", "ice"]) {
+                await tap(`[data-supply="${item}"]`);
+                await tap('[data-bundle="0"][data-delta="1"]');
+            }
+            await tap("#buy-order");
+            await tap("#open");
+            await expect(page.locator("#selling")).toBeVisible();
+            await tap("#skip");
+            await expect(page.locator("#result-intro")).toContainText("Day 2");
+            settled = await saveOnDevice(page);
+            assert.equal(JSON.parse(settled).history.length, 2);
+        });
+        stopGame();
+        const exportName = "lemonade-tycoon-day-3.json";
         const download = `/sdcard/Download/${exportName}`;
         const fixture = require("./fixtures/alpha24-v13-economy.json").cases[0].document;
         fs.writeFileSync(`${evidence}/legacy-v13.json`, JSON.stringify(fixture));
@@ -367,7 +382,9 @@ async function lifecycle() {
 
         await play(async (page, tap) => {
             await restore(page, tap, settled);
-            completed.push("upgrade from versionCode 1 to 2 preserves the business");
+            await tap('[data-page="results"]');
+            await expect(page.locator("#result-intro")).toContainText("Day 2");
+            completed.push("immediate force stop after settlement restores next day and the ledger");
             await tap("#export-save");
             tapPickerNode(await pickerElement(node => /text="save"/i.test(node)));
             await expect(page.locator("#save-status")).toHaveText("Save exported");
@@ -400,8 +417,8 @@ async function lifecycle() {
             completed.push("native JSON round trip restores the exported business");
 
             await page.evaluate(({ key, backup, raw }) => {
-                localStorage.setItem(backup, raw);
-                localStorage.setItem(key, "{");
+                window.androidSave.setItem(backup, raw);
+                window.androidSave.setItem(key, "{");
             }, { key: saveKey, backup: backupKey, raw: settled });
         });
         stopGame();

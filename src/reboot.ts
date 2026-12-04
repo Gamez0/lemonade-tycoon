@@ -102,9 +102,22 @@ let menuOpen = true;
 type DisplaySettings = { mode: "windowed" | "fullscreen"; width: number; height: number; sizes: { width: number; height: number }[]; screen: { width: number; height: number }; scale: number; warning: string };
 const desktopApp = (window as Window & { desktopApp?: { setLanguage?(value: string): Promise<void>; quit(): Promise<void>; diagnostics(): Promise<unknown>; display(): Promise<DisplaySettings>; setDisplay(value: { mode: string; width: number; height: number }): Promise<DisplaySettings> } }).desktopApp;
 const desktopSave = (window as Window & { desktopSave?: AsyncSaveStorage & { onFlush(handler: (request?: boolean) => Promise<void>): void } }).desktopSave;
+const androidSave = (window as Window & {
+    androidSave?: { getItem: (key: string) => string | null; setItem: (key: string, value: string) => void };
+}).androidSave;
+const saveStorage = androidSave ? {
+    getItem(key: string): string | null {
+        const current = androidSave.getItem(key);
+        if (current !== null) return current;
+        const legacy = localStorage.getItem(key);
+        if (legacy !== null) androidSave.setItem(key, legacy);
+        return legacy;
+    },
+    setItem(key: string, value: string): void { androidSave.setItem(key, value); },
+} : localStorage;
 const companies = new CompanyBook(desktopSave ?? {
-    getItem: async key => localStorage.getItem(key),
-    setItem: async (key, value) => { localStorage.setItem(key, value); },
+    getItem: async key => saveStorage.getItem(key),
+    setItem: async (key, value) => { saveStorage.setItem(key, value); },
 }, maxSaveBytes);
 if (desktopSave) {
     document.documentElement.classList.add("desktop");
@@ -158,7 +171,7 @@ function persist(): void {
         return;
     }
     try {
-        writeSave(localStorage, state, history);
+        writeSave(saveStorage, state, history);
         text("save-status", "Saved on this device");
     } catch {
         text("save-status", "Storage unavailable · export a backup");
@@ -396,7 +409,7 @@ element("open").addEventListener("click", () =>
             text("save-status", "Opening checkpoint queued · reload restarts this day");
         } else if (!saveBlocked) {
             try {
-                writeSave(localStorage, openingCheckpoint, history);
+                writeSave(saveStorage, openingCheckpoint, history);
                 text("save-status", "Saved before opening · reload restarts this day");
             } catch { text("save-status", "Storage unavailable · export a backup"); }
         }
@@ -541,7 +554,7 @@ function importBackup(file: Blob): void {
             const imported = decodeSave(await file.text());
             if (desktopSave) {
                 await queueDesktopSave(encodeDocument(imported.state, imported.history, companyId, imported.mode));
-            } else writeDocument(localStorage, imported.state, imported.history, companyId, imported.mode);
+            } else writeDocument(saveStorage, imported.state, imported.history, companyId, imported.mode);
             state = imported.state;
             gameMode = imported.mode;
             history = [...imported.history];
@@ -951,7 +964,7 @@ function render(): void {
 }
 async function restore(): Promise<void> {
     try {
-        const loaded = desktopSave ? await readSaveAsync(desktopSave) : readSave(localStorage);
+        const loaded = desktopSave ? await readSaveAsync(desktopSave) : readSave(saveStorage);
         if (loaded.document) {
             state = loaded.document.state;
             history = [...loaded.document.history];
@@ -967,7 +980,7 @@ async function restore(): Promise<void> {
             lastFeedback = loaded.recovered ? "Recovered from the previous valid save." : "Business restored from this device.";
             if (loaded.recovered || original !== encodeSave(state, history)) {
                 if (desktopSave) queueDesktopSave(encodeSave(state, history), "Recovered from backup");
-                else writeSave(localStorage, state, history);
+                else writeSave(saveStorage, state, history);
             }
             text("save-status", loaded.recovered ? "Recovered from backup" : desktopSave ? "Saved on this PC" : "Saved on this device");
         } else persist();
@@ -1067,7 +1080,7 @@ const menu = new StartMenu({
             const next = company ? { name: company.name, raw: encodeDocument(withCompanyEconomy(withInventoryCosts(withCustomerProfiles(withWeatherForecast(newGame())))), [], crypto.randomUUID(), company.mode) } : null;
             await companies.select(index, currentCompanySave(), next, async raw => {
                 if (desktopSave) await queueDesktopSave(raw);
-                else { const doc = decodeSave(raw); writeDocument(localStorage, doc.state, doc.history, doc.companyId, doc.mode); }
+                else { const doc = decodeSave(raw); writeDocument(saveStorage, doc.state, doc.history, doc.companyId, doc.mode); }
             }, raw => {
                 const document = decodeSave(raw);
                 state = document.state; history = [...document.history];
