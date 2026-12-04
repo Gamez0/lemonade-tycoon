@@ -8,6 +8,7 @@ const app = "com.gamez0.lemonade";
 const activity = app + "/.MainActivity";
 const gameUrl = "https://appassets.androidplatform.net/game/index.html";
 const evidence = "test-results/android";
+const mode = process.argv[3] || "baseline";
 
 function adb(...args) {
     return execFileSync("adb", args, { encoding: "utf8", timeout: 20000 }).trim();
@@ -63,7 +64,8 @@ async function readyGame() {
         page.on("requestfailed", request => console.error("WebView request failed:", request.url(), request.failure()));
         try {
             await page.waitForURL(gameUrl, { timeout: 10000 });
-            await expect(page.locator("#menu-continue")).toBeEnabled({ timeout: Math.max(1000, deadline - Date.now()) });
+            await expect(page.locator(mode === "baseline" ? "#menu-continue" : "#menu-new"))
+                .toBeEnabled({ timeout: Math.max(1000, deadline - Date.now()) });
             return game;
         } catch (error) {
             const replaced = page.isClosed() || !browser.isConnected();
@@ -108,7 +110,7 @@ async function play(verify) {
                 type: "touchStart", touchPoints: [point],
             });
             await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-        });
+        }, session);
     } catch (error) {
         screenshot("play-failure");
         throw error;
@@ -118,15 +120,119 @@ async function play(verify) {
     }
 }
 
+async function inspectSupport() {
+    const observations = {
+        mode,
+        android: adb("shell", "getprop", "ro.build.version.release"),
+        api: adb("shell", "getprop", "ro.build.version.sdk"),
+        webview: adb("shell", "dumpsys", "webviewupdate"),
+        daysCompleted: [],
+    };
+    const landscape = mode === "landscape";
+    const readViewport = page => page.evaluate(() => ({
+        width: innerWidth, height: innerHeight, dpr: devicePixelRatio,
+        scale: visualViewport ? visualViewport.scale : null,
+        scroll: scrollY, userAgent: navigator.userAgent,
+    }));
+    try {
+        adb("shell", "wm", "size", "640x1120");
+        adb("shell", "wm", "density", "320");
+        adb("shell", "settings", "put", "system", "accelerometer_rotation", "0");
+        adb("shell", "settings", "put", "system", "user_rotation", landscape ? "1" : "0");
+        await play(async (page, tap, session) => {
+            await expect.poll(async () => {
+                const { width, height } = await readViewport(page);
+                return width > height;
+            }).toBe(landscape);
+            observations.viewport = await readViewport(page);
+            screenshot("01-launch");
+            await tap("#menu-new");
+            await expect(page.locator("#menu-name")).toBeFocused();
+            const keyboardShown = () => /(?:mInputShown|mImeWindowVis)=true|mImeWindowVis=3/.test(
+                adb("shell", "dumpsys", "input_method"),
+            );
+            observations.keyboard = { shown: keyboardShown() };
+            adb("shell", "input", "text", "Matrix");
+            observations.keyboard.acceptsText = (await page.locator("#menu-name").inputValue()).includes("Matrix");
+            screenshot("02-keyboard");
+            adb("shell", "input", "keyevent", "4");
+            observations.keyboard.shownAfterBack = keyboardShown();
+            observations.keyboard.formAfterBack = await page.locator("#menu-create").isVisible().catch(() => false);
+            await tap("#menu-create button[type=submit]");
+            await expect(page.locator("#day")).toHaveText("01");
+            const before = (await readViewport(page)).scroll;
+            adb("shell", "input", "swipe", landscape ? "540" : "320", landscape ? "480" : "820",
+                landscape ? "540" : "320", landscape ? "230" : "330", "350");
+            observations.scroll = { before, after: (await readViewport(page)).scroll };
+            try {
+                for (let day = 1; day <= 3; day++) {
+                    await expect(page.locator("#day")).toHaveText(String(day).padStart(2, "0"));
+                    await tap('[data-page="supplies"]');
+                    const items = day === 1 ? ["lemon", "sugar", "ice", "cup"] : ["lemon", "ice"];
+                    for (const item of items) {
+                        await tap(`[data-supply="${item}"]`);
+                        await tap('[data-bundle="0"][data-delta="1"]');
+                    }
+                    const text = selector => page.locator(selector).textContent({ timeout: 3000 });
+                    observations.order = { day, pending: await text("#order-summary") };
+                    await tap("#buy-order");
+                    observations.order.afterBuy = await text("#message");
+                    observations.order.capacity = await text("#capacity");
+                    await tap("#open");
+                    observations.order.afterOpen = await text("#message");
+                    await expect(page.locator("#selling")).toBeVisible();
+                    await tap("#skip");
+                    await expect(page.locator("#result-intro")).toContainText(`Day ${day} ·`);
+                    observations.daysCompleted.push(day);
+                    screenshot(`report-day-${day}`);
+                    await tap('[data-page="recipe"]');
+                }
+                await expect(page.locator("#day")).toHaveText("04");
+            } finally {
+                try {
+                    const { width, height } = await readViewport(page);
+                    const x = width / 2, y = height / 2;
+                    const touchPoints = gap => [{ x: x - gap, y }, { x: x + gap, y }];
+                    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: touchPoints(25) });
+                    for (const gap of [40, 55, 70, 85]) {
+                        await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: touchPoints(gap) });
+                    }
+                    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+                    observations.pinchScale = (await readViewport(page)).scale;
+                    screenshot("after-pinch");
+
+                    adb("shell", "input", "keyevent", "4");
+                    observations.activityAfterBack = adb("shell", "dumpsys", "activity", "activities")
+                        .split("\n").filter(line => /mResumedActivity|topResumedActivity/.test(line)).map(line => line.trim());
+                    screenshot("04-after-back");
+                } catch (error) {
+                    observations.pinchOrBackFailure = error.message;
+                }
+            }
+        });
+    } catch (error) {
+        observations.failure = error.message;
+        throw error;
+    } finally {
+        const report = JSON.stringify(observations, null, 2);
+        fs.writeFileSync(`${evidence}/support-report.json`, report + "\n");
+        console.log(report);
+    }
+}
+
 async function main() {
     fs.mkdirSync(evidence, { recursive: true });
-    adb("install", "-r", process.argv[2]);
-    adb("shell", "pm", "clear", app);
-    adb("shell", "svc", "wifi", "disable");
-    adb("shell", "svc", "data", "disable");
     let cash;
     let report;
     try {
+        adb("install", "-r", process.argv[2]);
+        adb("shell", "pm", "clear", app);
+        if (mode !== "baseline") {
+            await inspectSupport();
+            return;
+        }
+        adb("shell", "svc", "wifi", "disable");
+        adb("shell", "svc", "data", "disable");
         await play(async (page, tap) => {
             await tap("#menu-continue");
             await expect(page.locator("#day")).toHaveText("01");
@@ -173,8 +279,10 @@ async function main() {
         for (const line of log.split("\n").filter(line => /CONSOLE|FATAL EXCEPTION|lmkd|am_kill|RenderProcessGone|chromium.*ERROR/i.test(line))) {
             console.log(line);
         }
-        adb("shell", "svc", "wifi", "enable");
-        adb("shell", "svc", "data", "enable");
+        if (mode === "baseline") {
+            adb("shell", "svc", "wifi", "enable");
+            adb("shell", "svc", "data", "enable");
+        }
     }
 }
 
