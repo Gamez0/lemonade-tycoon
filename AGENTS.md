@@ -2,14 +2,17 @@
 
 ## Read first
 
-- Start at [issue #237](https://github.com/Gamez0/lemonade-tycoon/issues/237)
-  for milestones, next work and approvals. Run `python scripts/github-backlog.py --check --next`
-  to consult the [execution queue](https://github.com/users/Gamez0/projects/2/views/6).
-  Resume Running first, otherwise the smallest Ready Order. If Projects is
-  unavailable, use the summary in #237 and verify the linked issue, its
-  prerequisites and any existing PR before selecting work. Skip completed tasks,
-  approval gates and work whose prerequisites are open. If no eligible task is
-  confirmed, record the blocker rather than guessing the queue order.
+- See [Milestones](https://github.com/Gamez0/lemonade-tycoon/milestones) for
+  release progress and [issue #237](https://github.com/Gamez0/lemonade-tycoon/issues/237)
+  for handoff history and next priorities.
+- Run `python scripts/github-backlog.py --resume` to find the next issue and
+  read its existing PR, branch, current head and checks. The tool uses Projects
+  order when available. Otherwise it checks repository execution labels and
+  reported prerequisites and only selects an unambiguous issue. For a known
+  issue, use `--resume --issue NUMBER`. The tool is read-only. Confirm issue
+  acceptance criteria and approval gates before acting.
+- Use `python scripts/github-backlog.py --check --next` for the Projects
+  classification audit. The audit requires Projects access.
 - Before handing off, record the current state, existing PR or branch, tested
   commit and actual results, and the next action or resumption condition in the
   task issue. Update #237 when a milestone or next priority changes. Do not close
