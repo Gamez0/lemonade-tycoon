@@ -34,7 +34,9 @@ jobs:
                   java-version: 17
             - run: npm ci
             - run: npm run build:android-assets
-            - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+            - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+              with:
+                  packages: platforms;android-35 build-tools;35.0.0
             - run: ./gradlew --no-daemon :app:assembleDebug
               working-directory: android
             - name: Check package and packaged files
@@ -76,6 +78,13 @@ jobs:
               with:
                   name: android-debug-apk
                   path: android-apk
+            - uses: actions/setup-java@v5
+              with:
+                  distribution: temurin
+                  java-version: 17
+            - uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407 # v3.2.2
+              with:
+                  packages: platform-tools
             - name: Enable KVM
               run: |
                   echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
