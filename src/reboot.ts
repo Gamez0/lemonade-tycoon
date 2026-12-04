@@ -102,9 +102,22 @@ let menuOpen = true;
 type DisplaySettings = { mode: "windowed" | "fullscreen"; width: number; height: number; sizes: { width: number; height: number }[]; screen: { width: number; height: number }; scale: number; warning: string };
 const desktopApp = (window as Window & { desktopApp?: { setLanguage?(value: string): Promise<void>; quit(): Promise<void>; diagnostics(): Promise<unknown>; display(): Promise<DisplaySettings>; setDisplay(value: { mode: string; width: number; height: number }): Promise<DisplaySettings> } }).desktopApp;
 const desktopSave = (window as Window & { desktopSave?: AsyncSaveStorage & { onFlush(handler: (request?: boolean) => Promise<void>): void } }).desktopSave;
+const androidSave = (window as Window & {
+    androidSave?: { getItem: (key: string) => string | null | undefined; setItem: (key: string, value: string) => void };
+}).androidSave;
+const saveStorage = androidSave ? {
+    getItem(key: string): string | null {
+        const current = androidSave.getItem(key);
+        if (typeof current === "string") return current;
+        const legacy = localStorage.getItem(key);
+        if (legacy !== null) androidSave.setItem(key, legacy);
+        return legacy;
+    },
+    setItem(key: string, value: string): void { androidSave.setItem(key, value); },
+} : localStorage;
 const companies = new CompanyBook(desktopSave ?? {
-    getItem: async key => localStorage.getItem(key),
-    setItem: async (key, value) => { localStorage.setItem(key, value); },
+    getItem: async key => saveStorage.getItem(key),
+    setItem: async (key, value) => { saveStorage.setItem(key, value); },
 }, maxSaveBytes);
 if (desktopSave) {
     document.documentElement.classList.add("desktop");
@@ -158,7 +171,7 @@ function persist(): void {
         return;
     }
     try {
-        writeSave(localStorage, state, history);
+        writeSave(saveStorage, state, history);
         text("save-status", "Saved on this device");
     } catch {
         text("save-status", "Storage unavailable · export a backup");
@@ -396,7 +409,7 @@ element("open").addEventListener("click", () =>
             text("save-status", "Opening checkpoint queued · reload restarts this day");
         } else if (!saveBlocked) {
             try {
-                writeSave(localStorage, openingCheckpoint, history);
+                writeSave(saveStorage, openingCheckpoint, history);
                 text("save-status", "Saved before opening · reload restarts this day");
             } catch { text("save-status", "Storage unavailable · export a backup"); }
         }
@@ -477,23 +490,59 @@ element("restart").addEventListener("blur", cancelRestart);
 element("restart").addEventListener("keydown", (event) => {
     if (event.key === "Escape") cancelRestart();
 });
+const androidBackup = (window as Window & {
+    androidBackup?: { postMessage: (message: string) => void; onmessage: ((event: MessageEvent<string>) => void) | null };
+}).androidBackup;
+let androidBackupPending = false;
+function requestAndroidBackup(request: { action: "import" } | { action: "export"; raw: string; name: string }): void {
+    if (!androidBackup || androidBackupPending || importing || closing) return;
+    androidBackupPending = true;
+    try {
+        androidBackup.postMessage(JSON.stringify(request));
+    } catch {
+        androidBackupPending = false;
+        text("save-status", "Backup file could not be opened.");
+    }
+}
+if (androidBackup) androidBackup.onmessage = event => {
+    if (!androidBackupPending) return;
+    androidBackupPending = false;
+    const result = JSON.parse(event.data) as { status: string; raw: string | null };
+    if (result.status === "imported" && result.raw !== null) importBackup(new Blob([result.raw]));
+    else if (result.status === "exported") text("save-status", "Save exported");
+    else if (result.status === "too-large") text("save-status", "Save file is too large.");
+    else if (result.status === "failed") text("save-status", "Backup file could not be opened.");
+};
+function pickBackup(): void {
+    if (androidBackup) requestAndroidBackup({ action: "import" });
+    else element<HTMLInputElement>("save-file").click();
+}
 element("export-save").addEventListener("click", () => {
     try {
         const raw = encodeSave(state.phase === "selling" ? openingCheckpoint! : state, history);
+        const name = `lemonade-tycoon-day-${state.day}.json`;
+        if (androidBackup) {
+            requestAndroidBackup({ action: "export", raw, name });
+            return;
+        }
         const url = URL.createObjectURL(new Blob([raw], { type: "application/json" }));
         const link = document.createElement("a");
         link.href = url;
-        link.download = `lemonade-tycoon-day-${state.day}.json`;
+        link.download = name;
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         text("save-status", "Save exported");
     } catch (error) { text("save-status", error instanceof Error ? error.message : "Export failed"); }
 });
-element("import-save").addEventListener("click", () => element<HTMLInputElement>("save-file").click());
+element("import-save").addEventListener("click", pickBackup);
 element<HTMLInputElement>("save-file").addEventListener("change", (event) => {
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
-    if (!file || importing || closing) return;
+    input.value = "";
+    if (file) importBackup(file);
+});
+function importBackup(file: Blob): void {
+    if (importing || closing) return;
     importing = true;
     app.inert = true;
     menu.root.inert = true;
@@ -505,7 +554,7 @@ element<HTMLInputElement>("save-file").addEventListener("change", (event) => {
             const imported = decodeSave(await file.text());
             if (desktopSave) {
                 await queueDesktopSave(encodeDocument(imported.state, imported.history, companyId, imported.mode));
-            } else writeDocument(localStorage, imported.state, imported.history, companyId, imported.mode);
+            } else writeDocument(saveStorage, imported.state, imported.history, companyId, imported.mode);
             state = imported.state;
             gameMode = imported.mode;
             history = [...imported.history];
@@ -517,7 +566,6 @@ element<HTMLInputElement>("save-file").addEventListener("change", (event) => {
             text("save-status", "Imported save · saved on this device");
         } catch (error) { text("save-status", error instanceof Error ? error.message : "Import failed"); }
         finally {
-            input.value = "";
             importing = false;
             app.inert = menuOpen || closing;
             menu.root.inert = closing;
@@ -526,7 +574,7 @@ element<HTMLInputElement>("save-file").addEventListener("change", (event) => {
             if (menuOpen) void readCompanies().then(() => menu.show()).catch(error => menu.show(error.message));
         }
     })();
-});
+}
 function renderReport(): void {
     for (const button of document.querySelectorAll<HTMLButtonElement>("[data-report]"))
         button.setAttribute("aria-pressed", String(button.dataset.report === reportPage));
@@ -916,7 +964,7 @@ function render(): void {
 }
 async function restore(): Promise<void> {
     try {
-        const loaded = desktopSave ? await readSaveAsync(desktopSave) : readSave(localStorage);
+        const loaded = desktopSave ? await readSaveAsync(desktopSave) : readSave(saveStorage);
         if (loaded.document) {
             state = loaded.document.state;
             history = [...loaded.document.history];
@@ -932,7 +980,7 @@ async function restore(): Promise<void> {
             lastFeedback = loaded.recovered ? "Recovered from the previous valid save." : "Business restored from this device.";
             if (loaded.recovered || original !== encodeSave(state, history)) {
                 if (desktopSave) queueDesktopSave(encodeSave(state, history), "Recovered from backup");
-                else writeSave(localStorage, state, history);
+                else writeSave(saveStorage, state, history);
             }
             text("save-status", loaded.recovered ? "Recovered from backup" : desktopSave ? "Saved on this PC" : "Saved on this device");
         } else persist();
@@ -1032,7 +1080,7 @@ const menu = new StartMenu({
             const next = company ? { name: company.name, raw: encodeDocument(withCompanyEconomy(withInventoryCosts(withCustomerProfiles(withWeatherForecast(newGame())))), [], crypto.randomUUID(), company.mode) } : null;
             await companies.select(index, currentCompanySave(), next, async raw => {
                 if (desktopSave) await queueDesktopSave(raw);
-                else { const doc = decodeSave(raw); writeDocument(localStorage, doc.state, doc.history, doc.companyId, doc.mode); }
+                else { const doc = decodeSave(raw); writeDocument(saveStorage, doc.state, doc.history, doc.companyId, doc.mode); }
             }, raw => {
                 const document = decodeSave(raw);
                 state = document.state; history = [...document.history];
@@ -1062,7 +1110,7 @@ const menu = new StartMenu({
         pendingCompany = operation.catch(() => {});
         return operation;
     },
-    import: () => element<HTMLInputElement>("save-file").click(),
+    import: pickBackup,
 });
 const menuButton = document.createElement("button");
 menuButton.id = "main-menu"; menuButton.className = "text-button"; menuButton.textContent = "Main menu";

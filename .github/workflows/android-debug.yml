@@ -15,6 +15,10 @@ on:
             - '.github/workflows/android-debug.yml'
     workflow_dispatch:
         inputs:
+            lifecycle:
+                description: Check backup, process restart, and APK upgrade
+                type: boolean
+                default: false
             support_matrix:
                 description: Check small screens on the Android support range
                 type: boolean
@@ -86,13 +90,31 @@ jobs:
                       android/app/build/outputs/apk/debug/SHA256SUMS
                   if-no-files-found: error
                   retention-days: 14
+            - name: Build the previous APK with the same debug key
+              if: inputs.lifecycle
+              run: |
+                  git fetch --depth=1 origin 3f38c64d2f7bd33afeb5f9480feb7f3b5592795f
+                  old="$RUNNER_TEMP/lemonade-previous"
+                  git worktree add --detach "$old" FETCH_HEAD
+                  cd "$old"
+                  npm ci
+                  npm run build:android-assets
+                  cd android
+                  ./gradlew --no-daemon :app:assembleDebug
+            - uses: actions/upload-artifact@v7
+              if: inputs.lifecycle
+              with:
+                  name: android-previous-apk
+                  path: ${{ runner.temp }}/lemonade-previous/android/app/build/outputs/apk/debug/app-debug.apk
+                  if-no-files-found: error
+                  retention-days: 14
     emulator:
         needs: apk
-        continue-on-error: ${{ matrix.mode != 'baseline' }}
+        continue-on-error: ${{ matrix.mode == 'portrait' || matrix.mode == 'landscape' }}
         strategy:
             fail-fast: false
             matrix:
-                include: ${{ fromJSON((inputs.support_matrix || contains(github.event.pull_request.labels.*.name, 'area:android')) && '[{"api":35,"mode":"baseline"},{"api":26,"mode":"portrait"},{"api":26,"mode":"landscape"},{"api":36,"mode":"portrait"},{"api":36,"mode":"landscape"}]' || '[{"api":35,"mode":"baseline"}]') }}
+                include: ${{ fromJSON(inputs.lifecycle && '[{"api":35,"mode":"lifecycle"}]' || (inputs.support_matrix || contains(github.event.pull_request.labels.*.name, 'area:android')) && '[{"api":35,"mode":"baseline"},{"api":26,"mode":"portrait"},{"api":26,"mode":"landscape"},{"api":36,"mode":"portrait"},{"api":36,"mode":"landscape"}]' || '[{"api":35,"mode":"baseline"}]') }}
         runs-on: ubuntu-24.04
         timeout-minutes: 25
         steps:
@@ -106,6 +128,11 @@ jobs:
               with:
                   name: android-debug-apk
                   path: android-apk
+            - uses: actions/download-artifact@v8
+              if: matrix.mode == 'lifecycle'
+              with:
+                  name: android-previous-apk
+                  path: previous-apk
             - uses: actions/setup-java@v5
               with:
                   distribution: temurin
@@ -127,11 +154,11 @@ jobs:
                   ram-size: 4096M
                   emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
                   disable-animations: true
-                  script: node tests/android-smoke.cjs android-apk/app-debug.apk ${{ matrix.mode }}
+                  script: node tests/android-smoke.cjs android-apk/app-debug.apk ${{ matrix.mode }} previous-apk/app-debug.apk
             - uses: actions/upload-artifact@v7
               if: always()
               with:
-                  name: ${{ matrix.mode == 'baseline' && 'android-emulator-evidence' || format('android-support-api{0}-{1}', matrix.api, matrix.mode) }}
+                  name: ${{ matrix.mode == 'baseline' && 'android-emulator-evidence' || matrix.mode == 'lifecycle' && 'android-lifecycle-evidence' || format('android-support-api{0}-{1}', matrix.api, matrix.mode) }}
                   path: test-results/android/
                   if-no-files-found: ignore
                   retention-days: 14

@@ -64,7 +64,7 @@ async function readyGame() {
         page.on("requestfailed", request => console.error("WebView request failed:", request.url(), request.failure()));
         try {
             await page.waitForURL(gameUrl, { timeout: 10000 });
-            await expect(page.locator(mode === "baseline" ? "#menu-continue" : "#menu-new"))
+            await expect(page.locator(mode === "portrait" || mode === "landscape" ? "#menu-new" : "#menu-continue"))
                 .toBeEnabled({ timeout: Math.max(1000, deadline - Date.now()) });
             return game;
         } catch (error) {
@@ -248,13 +248,203 @@ async function inspectSupport() {
     }
 }
 
+const saveKey = "lemonade-tycoon.reboot.save";
+const backupKey = "lemonade-tycoon.reboot.backup";
+const saveOnDevice = page => page.evaluate(key => (window.androidSave || localStorage).getItem(key), saveKey);
+
+async function verifyBusiness(page, document) {
+    await expect(page.locator("#day")).toHaveText(String(document.state.day).padStart(2, "0"));
+    await expect(page.locator("#cash")).toHaveText(new Intl.NumberFormat("en-US", {
+        style: "currency", currency: "USD",
+    }).format(document.state.cash / 100));
+    for (const [item, amount] of Object.entries(document.state.stock)) {
+        await expect(page.locator(`#inventory-${item}`)).toHaveText(String(amount));
+    }
+}
+
+function stopGame() {
+    adb("shell", "am", "force-stop", app);
+    assert.throws(() => adb("shell", "pidof", app), "App process survived force-stop");
+}
+
+function pickerNodes() {
+    adb("shell", "uiautomator", "dump", "/sdcard/lemonade-picker.xml");
+    return adb("shell", "cat", "/sdcard/lemonade-picker.xml").match(/<node [^>]+>/g) || [];
+}
+
+function tapPickerNode(node) {
+    const bounds = node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
+    assert(bounds, node);
+    const [, x1, y1, x2, y2] = bounds.map(Number);
+    adb("shell", "input", "tap", String(Math.floor((x1 + x2) / 2)), String(Math.floor((y1 + y2) / 2)));
+}
+
+async function pickerElement(matches) {
+    let node;
+    await expect.poll(() => {
+        node = pickerNodes().find(matches);
+        return Boolean(node);
+    }).toBe(true);
+    return node;
+}
+
+async function pickDownload(name) {
+    const nodes = pickerNodes();
+    const file = node => node.includes(`text="${name}"`);
+    if (!nodes.some(file)) {
+        tapPickerNode(await pickerElement(node => node.includes('content-desc="Show roots"')));
+        tapPickerNode(await pickerElement(node => node.includes('text="Downloads"')));
+    }
+    tapPickerNode(await pickerElement(file));
+}
+
+async function lifecycle() {
+    const completed = [];
+    let opening;
+    let settled;
+    const restore = async (page, tap, raw) => {
+        await tap("#menu-continue");
+        const document = JSON.parse(raw);
+        await verifyBusiness(page, document);
+        assert.deepEqual(JSON.parse(await saveOnDevice(page)), document);
+    };
+    try {
+        assert.match(adb("shell", "dumpsys", "package", app), /versionCode=1\b/);
+        await play(async (page, tap) => {
+            await tap("#menu-continue");
+            await tap('[data-page="supplies"]');
+            for (const item of ["lemon", "sugar", "ice", "cup"]) {
+                await tap(`[data-supply="${item}"]`);
+                await tap('[data-bundle="0"][data-delta="1"]');
+            }
+            await tap("#buy-order");
+            await expect(page.locator("#inventory-lemon")).toHaveText("40");
+            await tap("#open");
+            await expect(page.locator("#selling")).toBeVisible();
+            opening = await saveOnDevice(page);
+
+            adb("shell", "input", "keyevent", "223");
+            await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe("hidden");
+            adb("shell", "input", "keyevent", "224");
+            adb("shell", "wm", "dismiss-keyguard");
+            await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe("visible");
+            await expect(page.locator("#selling")).toBeVisible();
+            adb("shell", "input", "keyevent", "3");
+            await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe("hidden");
+            adb("shell", "am", "start", "-W", "-n", activity);
+            await expect(page.locator("#selling")).toBeVisible();
+            assert.deepEqual(JSON.parse(await saveOnDevice(page)), JSON.parse(opening));
+            completed.push("lock and background keep the opening checkpoint");
+        });
+        stopGame();
+        await play(async (page, tap) => {
+            await restore(page, tap, opening);
+            await tap("#open");
+            await expect(page.locator("#selling")).toBeVisible();
+            await tap("#skip");
+            await expect(page.locator("#result-intro")).toContainText("Day 1");
+            settled = await saveOnDevice(page);
+            assert.equal(JSON.parse(settled).history.length, 1);
+            completed.push("force stop during sale restores the opening checkpoint");
+            // The previous APK uses WebView's buffered DOM storage. Allow its
+            // settled save to reach disk before testing the installed upgrade.
+            await new Promise(resolve => setTimeout(resolve, 7000));
+        });
+        stopGame();
+        adb("install", "-r", process.argv[2]);
+        assert.match(adb("shell", "dumpsys", "package", app), /versionCode=2\b/);
+        await play(async (page, tap) => {
+            await restore(page, tap, settled);
+            await tap('[data-page="results"]');
+            await expect(page.locator("#result-intro")).toContainText("Day 1");
+            completed.push("upgrade from versionCode 1 to 2 preserves the business");
+            await tap('[data-page="supplies"]');
+            for (const item of ["lemon", "ice"]) {
+                await tap(`[data-supply="${item}"]`);
+                await tap('[data-bundle="0"][data-delta="1"]');
+            }
+            await tap("#buy-order");
+            await tap("#open");
+            await expect(page.locator("#selling")).toBeVisible();
+            await tap("#skip");
+            await expect(page.locator("#result-intro")).toContainText("Day 2");
+            settled = await saveOnDevice(page);
+            assert.equal(JSON.parse(settled).history.length, 2);
+        });
+        stopGame();
+        const exportName = "lemonade-tycoon-day-3.json";
+        const download = `/sdcard/Download/${exportName}`;
+        const fixture = require("./fixtures/alpha24-v13-economy.json").cases[0].document;
+        fs.writeFileSync(`${evidence}/legacy-v13.json`, JSON.stringify(fixture));
+        fs.writeFileSync(`${evidence}/damaged.json`, "{");
+        adb("push", `${evidence}/legacy-v13.json`, "/sdcard/Download/legacy-v13.json");
+        adb("push", `${evidence}/damaged.json`, "/sdcard/Download/damaged.json");
+
+        await play(async (page, tap) => {
+            await restore(page, tap, settled);
+            await tap('[data-page="results"]');
+            await expect(page.locator("#result-intro")).toContainText("Day 2");
+            completed.push("immediate force stop after settlement restores next day and the ledger");
+            await tap("#export-save");
+            tapPickerNode(await pickerElement(node => /text="save"/i.test(node)));
+            await expect(page.locator("#save-status")).toHaveText("Save exported");
+            assert.deepEqual(JSON.parse(adb("shell", "cat", download)), JSON.parse(settled));
+            completed.push("native JSON export contains the saved state and ledger");
+            screenshot("backup-exported");
+
+            await tap("#import-save");
+            await pickDownload("damaged.json");
+            await expect(page.locator("#save-status")).toHaveText("Save file is not valid JSON.");
+            assert.deepEqual(JSON.parse(await saveOnDevice(page)), JSON.parse(settled));
+            completed.push("damaged import leaves the live save unchanged");
+
+            await tap("#import-save");
+            await pickDownload("legacy-v13.json");
+            await expect(page.locator("#save-status")).toContainText("Imported save");
+            const migrated = JSON.parse(await saveOnDevice(page));
+            assert.equal(migrated.version, 14);
+            assert.equal(migrated.state.day, fixture.state.day);
+            assert.equal(migrated.state.cash, fixture.state.cash);
+            assert.deepEqual(migrated.state.stock, fixture.state.stock);
+            await verifyBusiness(page, migrated);
+            completed.push("native legacy import migrates schema 13 to 14");
+
+            await tap("#import-save");
+            await pickDownload(exportName);
+            await expect(page.locator("#save-status")).toContainText("Imported save");
+            await verifyBusiness(page, JSON.parse(settled));
+            assert.deepEqual(JSON.parse(await saveOnDevice(page)), JSON.parse(settled));
+            completed.push("native JSON round trip restores the exported business");
+
+            await page.evaluate(({ key, backup, raw }) => {
+                window.androidSave.setItem(backup, raw);
+                window.androidSave.setItem(key, "{");
+            }, { key: saveKey, backup: backupKey, raw: settled });
+        });
+        stopGame();
+        await play(async (page, tap) => {
+            await restore(page, tap, settled);
+            await expect(page.locator("#save-status")).toHaveText("Recovered from backup");
+            completed.push("damaged primary recovers from the on-device backup");
+            screenshot("backup-recovered");
+        });
+    } finally {
+        fs.writeFileSync(`${evidence}/lifecycle.json`, JSON.stringify(completed, null, 2));
+        console.log("Lifecycle checks:", completed);
+    }
+}
+
 async function main() {
     fs.mkdirSync(evidence, { recursive: true });
     let cash;
     let report;
     try {
-        adb("install", "-r", process.argv[2]);
+        adb("install", "-r", process.argv[mode === "lifecycle" ? 4 : 2]);
         adb("shell", "pm", "clear", app);
+        if (mode === "lifecycle") {
+            await lifecycle();
+            return;
+        }
         if (mode !== "baseline") {
             await inspectSupport();
             return;
