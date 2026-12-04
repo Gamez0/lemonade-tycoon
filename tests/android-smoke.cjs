@@ -43,6 +43,11 @@ async function openGame() {
     const context = browser.contexts()[0];
     assert(context, "WebView browser context missing");
     const page = context.pages()[0] || await context.waitForEvent("page", { timeout: 30000 });
+    page.on("pageerror", error => console.error("WebView page error:", error.message));
+    page.on("response", response => {
+        if (response.status() >= 400) console.error("WebView asset error:", response.status(), response.url());
+    });
+    page.on("requestfailed", request => console.error("WebView request failed:", request.url(), request.failure()));
     await page.waitForURL(gameUrl, { timeout: 30000 });
     return { browser, context, page, port };
 }
@@ -80,6 +85,12 @@ async function continueGame(page, tap) {
     } catch (error) {
         screenshot("startup-failure");
         console.error("Startup status:", await page.locator("#menu-status").textContent({ timeout: 2000 }));
+        console.error("Startup details:", await page.evaluate(() => ({
+            company: document.querySelector(".menu-save-details")?.textContent,
+            canvas: Boolean(document.querySelector("canvas")),
+            saveStatus: document.querySelector("#save-status")?.textContent,
+            loadedPngs: performance.getEntriesByType("resource").filter(entry => entry.name.endsWith(".png")).length,
+        })));
         throw error;
     }
 }
@@ -134,7 +145,11 @@ async function main() {
         });
         console.log("Offline touch flow passed: preparation, sale, report, day 2, force-stop and restore.");
     } finally {
-        fs.writeFileSync(`${evidence}/logcat.txt`, adb("logcat", "-d", "-t", "1000"));
+        const log = adb("logcat", "-d", "-t", "1000");
+        fs.writeFileSync(`${evidence}/logcat.txt`, log);
+        for (const line of log.split("\n").filter(line => /CONSOLE|FATAL EXCEPTION/.test(line))) {
+            console.log(line);
+        }
         adb("shell", "svc", "wifi", "enable");
         adb("shell", "svc", "data", "enable");
     }
