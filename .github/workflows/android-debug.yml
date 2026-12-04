@@ -1,7 +1,5 @@
 name: Android internal debug APK
 on:
-    push:
-        branches: ['codex/android-debug']
     pull_request:
         paths:
             - 'android/**'

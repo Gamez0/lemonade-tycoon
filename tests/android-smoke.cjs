@@ -13,8 +13,14 @@ function adb(...args) {
 }
 
 function screenshot(name) {
-    fs.writeFileSync(`${evidence}/${name}.png`,
-        execFileSync("adb", ["exec-out", "screencap", "-p"], { timeout: 20000 }));
+    const output = fs.openSync(`${evidence}/${name}.png`, "w");
+    try {
+        execFileSync("adb", ["exec-out", "screencap", "-p"], {
+            timeout: 20000, stdio: ["ignore", output, "pipe"],
+        });
+    } finally {
+        fs.closeSync(output);
+    }
 }
 
 async function openGame() {
