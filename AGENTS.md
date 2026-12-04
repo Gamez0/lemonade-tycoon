@@ -2,13 +2,21 @@
 
 ## Read first
 
-- Current execution queue (2026-10-16):
-  https://github.com/users/Gamez0/projects/2/views/6 and issue #237.
-  Run `python scripts/github-backlog.py --check --next`; resume Running first,
-  otherwise the smallest Ready Order. Read its issue acceptance criteria, update
-  Execution/Status when starting, verify and record the result, then start the
-  next runnable task. Do not rediscover already recorded work or close manual
-  gates using automated evidence. See `docs/reviews/product-baseline.md`.
+- See [Milestones](https://github.com/Gamez0/lemonade-tycoon/milestones) for
+  release progress and [issue #237](https://github.com/Gamez0/lemonade-tycoon/issues/237)
+  for handoff history and next priorities.
+- Run `python scripts/github-backlog.py --resume` to find the next issue and
+  read its existing PR, branch, current head and checks. The tool uses Projects
+  order when available. Otherwise it checks repository execution labels and
+  reported prerequisites and only selects an unambiguous issue. For a known
+  issue, use `--resume --issue NUMBER`. The tool is read-only. Confirm issue
+  acceptance criteria and approval gates before acting.
+- Use `python scripts/github-backlog.py --check --next` for the Projects
+  classification audit. The audit requires Projects access.
+- Before handing off, record the current state, existing PR or branch, tested
+  commit and actual results, and the next action or resumption condition in the
+  task issue. Update #237 when a milestone or next priority changes. Do not close
+  manual gates using automated evidence. See `docs/reviews/product-baseline.md`.
 
 - `docs/cloud-work.md`: current cloud handoff, ordered work and stopping conditions.
 - `docs/roadmap.md`: approved Windows PC / Steam submission scope and acceptance gates.
