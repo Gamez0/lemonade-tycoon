@@ -96,12 +96,18 @@ async function play(verify) {
             // screen changes. A visible element can still be offscreen or covered.
             let point;
             await expect.poll(async () => {
-                point = await control.evaluate(element => {
+                point = await control.evaluate(async element => {
                     element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+                    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
                     const rect = element.getBoundingClientRect();
                     const x = rect.left + rect.width / 2;
                     const y = rect.top + rect.height / 2;
-                    return element.contains(document.elementFromPoint(x, y)) ? { x, y } : null;
+                    if (!element.contains(document.elementFromPoint(x, y))) return null;
+                    const viewport = window.visualViewport;
+                    return {
+                        x: x - (viewport?.offsetLeft ?? 0),
+                        y: y - (viewport?.offsetTop ?? 0),
+                    };
                 }, { timeout: 2000 });
                 return point !== null;
             }, { message: `Touch target clipped or obstructed: ${selector}` }).toBe(true);
@@ -139,6 +145,21 @@ async function inspectSupport() {
         adb("shell", "wm", "density", "320");
         adb("shell", "settings", "put", "system", "accelerometer_rotation", "0");
         adb("shell", "settings", "put", "system", "user_rotation", landscape ? "1" : "0");
+        const missingWebView = observations.webview.includes("Current WebView package is null");
+        const version = observations.webview.match(/Current WebView package \(name, version\): \([^,]+, (\d+)\./);
+        const outdatedWebView = version && Number(version[1]) < 92;
+        if (missingWebView || outdatedWebView) {
+            const expected = missingWebView ? "Android System WebView is required." : "Update Android System WebView or Chrome";
+            adb("shell", "am", "start", "-W", "-n", activity);
+            await expect.poll(() => {
+                adb("shell", "uiautomator", "dump", "/sdcard/lemonade-window.xml");
+                return adb("shell", "cat", "/sdcard/lemonade-window.xml").includes(expected);
+            }).toBe(true);
+            observations.webViewMessage = missingWebView ? "missing" : "outdated";
+            screenshot("webview-required");
+            return;
+        }
+
         await play(async (page, tap, session) => {
             await expect.poll(async () => {
                 const { width, height } = await readViewport(page);
@@ -170,14 +191,21 @@ async function inspectSupport() {
                     await tap('[data-page="supplies"]');
                     const items = day === 1 ? ["lemon", "sugar", "ice", "cup"] : ["lemon", "ice"];
                     for (const item of items) {
-                        await tap(`[data-supply="${item}"]`);
+                        const supply = `[data-supply="${item}"]`;
+                        await tap(supply);
+                        await expect(page.locator(supply)).toHaveAttribute("aria-pressed", "true");
                         await tap('[data-bundle="0"][data-delta="1"]');
+                        await expect(page.locator("#bundle-count-0"), `${item} bundle quantity on day ${day}`).toHaveText("1");
                     }
                     const text = selector => page.locator(selector).textContent({ timeout: 3000 });
                     observations.order = { day, pending: await text("#order-summary") };
                     await tap("#buy-order");
                     observations.order.afterBuy = await text("#message");
                     observations.order.capacity = await text("#capacity");
+                    observations.order.pendingAfterBuy = await text("#order-summary");
+                    observations.order.scale = (await readViewport(page)).scale;
+                    await expect(page.locator("#order-summary"), `Buy supplies on day ${day}`).toHaveText("Your order is empty.");
+                    await expect(page.locator("#capacity")).not.toHaveText("0 cups");
                     await tap("#open");
                     observations.order.afterOpen = await text("#message");
                     await expect(page.locator("#selling")).toBeVisible();
