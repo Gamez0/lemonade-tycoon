@@ -96,8 +96,9 @@ async function play(verify) {
             // screen changes. A visible element can still be offscreen or covered.
             let point;
             await expect.poll(async () => {
-                point = await control.evaluate(element => {
+                point = await control.evaluate(async element => {
                     element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
+                    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
                     const rect = element.getBoundingClientRect();
                     const x = rect.left + rect.width / 2;
                     const y = rect.top + rect.height / 2;
@@ -139,6 +140,17 @@ async function inspectSupport() {
         adb("shell", "wm", "density", "320");
         adb("shell", "settings", "put", "system", "accelerometer_rotation", "0");
         adb("shell", "settings", "put", "system", "user_rotation", landscape ? "1" : "0");
+        if (observations.webview.includes("Current WebView package is null")) {
+            adb("shell", "am", "start", "-W", "-n", activity);
+            await expect.poll(() => {
+                adb("shell", "uiautomator", "dump", "/sdcard/lemonade-window.xml");
+                return adb("shell", "cat", "/sdcard/lemonade-window.xml").includes("Android System WebView is required.");
+            }).toBe(true);
+            observations.missingWebViewMessage = true;
+            screenshot("missing-webview");
+            return;
+        }
+
         await play(async (page, tap, session) => {
             await expect.poll(async () => {
                 const { width, height } = await readViewport(page);
@@ -170,8 +182,11 @@ async function inspectSupport() {
                     await tap('[data-page="supplies"]');
                     const items = day === 1 ? ["lemon", "sugar", "ice", "cup"] : ["lemon", "ice"];
                     for (const item of items) {
-                        await tap(`[data-supply="${item}"]`);
+                        const supply = `[data-supply="${item}"]`;
+                        await tap(supply);
+                        await expect(page.locator(supply)).toHaveAttribute("aria-pressed", "true");
                         await tap('[data-bundle="0"][data-delta="1"]');
+                        await expect(page.locator("#bundle-count-0"), `${item} bundle quantity on day ${day}`).toHaveText("1");
                     }
                     const text = selector => page.locator(selector).textContent({ timeout: 3000 });
                     observations.order = { day, pending: await text("#order-summary") };

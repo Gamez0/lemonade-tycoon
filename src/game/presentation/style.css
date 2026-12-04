@@ -891,6 +891,17 @@ a {
         gap: 5px;
     }
 }
+@media (max-width: 700px) and (any-pointer: coarse) {
+    html:not(.desktop) .bundle-row {
+        grid-template-columns: minmax(0, 1fr) auto 119px;
+    }
+    html:not(.desktop) .bundle-row .spinner button {
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        clip-path: none;
+    }
+}
 @media (max-width: 520px) {
     .control-row,
     .layout {

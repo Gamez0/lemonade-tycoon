@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Willow Lane Lemonade</string>
+    <string name="webview_required">Android System WebView is required. Install or enable it in Android, then reopen Willow Lane Lemonade.</string>
 </resources>

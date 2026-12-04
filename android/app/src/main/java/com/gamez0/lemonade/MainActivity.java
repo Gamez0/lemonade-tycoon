@@ -7,7 +7,9 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.view.Gravity;
 import android.view.ViewGroup;
+import android.widget.TextView;
 
 import androidx.webkit.WebViewAssetLoader;
 
@@ -21,6 +23,17 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        if (WebView.getCurrentWebViewPackage() == null) {
+            TextView message = new TextView(this);
+            int padding = Math.round(24 * getResources().getDisplayMetrics().density);
+            message.setGravity(Gravity.CENTER);
+            message.setPadding(padding, padding, padding, padding);
+            message.setText(R.string.webview_required);
+            message.setTextSize(18);
+            setContentView(message);
+            return;
+        }
 
         WebViewAssetLoader assets = new WebViewAssetLoader.Builder()
                 .addPathHandler(GAME_PATH, new WebViewAssetLoader.AssetsPathHandler(this))
