@@ -189,9 +189,16 @@ async function verifyKoreanControls(page, tap) {
     await expect(remove).toBeEnabled();
     await tap('[data-bundle="0"][data-delta="-1"]');
     await expect(remove).toBeDisabled();
+    for (const item of ["lemon", "sugar", "ice", "cup"]) {
+        await tap(`[data-supply="${item}"]`);
+        await tap('[data-bundle="0"][data-delta="1"]');
+    }
+    await tap("#buy-order");
+    await expect(page.locator("#order-summary")).toHaveText("주문이 비어 있어요.");
     await expect(page.locator("#open")).toHaveAccessibleName(/^영업 시작/);
     screenshot("06-korean-large-text");
     await tap("#open");
+    await expect(page.locator("#selling"), "Day 2 must enter sales before checking Skip").toBeVisible();
     await expect(page.locator("#skip")).toHaveAccessibleName("바로 정산");
     await tap("#skip");
     await expect(page.locator("#result-intro")).toContainText("2일차");
@@ -596,7 +603,7 @@ async function main() {
                 .toHaveAccessibleName(/^Add bundle of \d+ Lemon units$/);
             await verifyKoreanControls(page, tap);
         });
-        console.log("Offline touch flow passed: preparation, sale, report, day 2, force-stop and restore.");
+        console.log("Offline touch flow passed: sale, restore, and bilingual controls at 130% system text.");
     } finally {
         const log = adb("logcat", "-d", "-t", "2000");
         fs.writeFileSync(`${evidence}/logcat.txt`, log);
