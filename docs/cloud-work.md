@@ -5,7 +5,9 @@
 Started from remote main `105e3ef` on an isolated Android branch for the current
 game. PR #307 remains the earlier web-payload spike. The Android module wraps
 the audited production reboot in a local WebView and adds an APK workflow
-with a separate emulator job. Build commands, checks and pending platform
+with a separate emulator job. PR #312's APK build and API 35 offline touch
+run passed, including a force-stop and restore of day 2, cash and the report.
+Download links, Windows regression evidence and pending physical-device
 acceptance are tracked in [Android internal build](android-internal.md).
 
 
