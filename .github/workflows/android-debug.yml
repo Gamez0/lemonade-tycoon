@@ -91,9 +91,11 @@ jobs:
             - uses: ReactiveCircus/android-emulator-runner@b530d96654c385303d652368551fb075bc2f0b6b # v2.35.0
               with:
                   api-level: 35
-                  target: google_apis
+                  target: default
                   arch: x86_64
                   profile: pixel_6
+                  ram-size: 4096M
+                  emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -no-snapshot -noaudio -no-boot-anim
                   disable-animations: true
                   script: node tests/android-smoke.cjs android-apk/app-debug.apk
             - uses: actions/upload-artifact@v7

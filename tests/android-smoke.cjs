@@ -84,6 +84,7 @@ async function continueGame(page, tap) {
         await tap("#menu-continue");
     } catch (error) {
         screenshot("startup-failure");
+        if (page.isClosed()) throw error;
         console.error("Startup status:", await page.locator("#menu-status").textContent({ timeout: 2000 }));
         console.error("Startup details:", await page.evaluate(() => ({
             company: document.querySelector(".menu-save-details")?.textContent,
@@ -145,9 +146,9 @@ async function main() {
         });
         console.log("Offline touch flow passed: preparation, sale, report, day 2, force-stop and restore.");
     } finally {
-        const log = adb("logcat", "-d", "-t", "1000");
+        const log = adb("logcat", "-d", "-t", "2000");
         fs.writeFileSync(`${evidence}/logcat.txt`, log);
-        for (const line of log.split("\n").filter(line => /CONSOLE|FATAL EXCEPTION/.test(line))) {
+        for (const line of log.split("\n").filter(line => /CONSOLE|FATAL EXCEPTION|lmkd|am_kill|RenderProcessGone|chromium.*ERROR/i.test(line))) {
             console.log(line);
         }
         adb("shell", "svc", "wifi", "enable");
