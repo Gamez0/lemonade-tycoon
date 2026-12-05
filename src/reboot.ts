@@ -143,19 +143,19 @@ const portraitGroups: Record<Page, "recipe" | "upgrades" | "results"> = {
     upgrades: "upgrades", staff: "upgrades", rent: "upgrades", results: "results",
 };
 const portraitButtons = app.querySelectorAll<HTMLButtonElement>("[data-portrait-page]");
-let portraitGroup: "recipe" | "upgrades" | "results" | undefined;
+let portraitGroup = portraitGroups[currentPage];
 let mobileSettlement: State | undefined;
 function arrangePortrait(): void {
     const active = portraitEnabled && portraitViewport.matches;
     document.documentElement.classList.toggle("portrait-game", active);
     if (active) {
+        portraitGroup = portraitGroups[currentPage];
         consoleContent.prepend(toolbar);
         toolbar.after(gameMessage);
         consoleContent.append(gameFooter);
     } else {
         toolbarHome.prepend(toolbar);
         messageHome.append(gameMessage);
-        portraitGroup = undefined;
         app.append(gameFooter);
         if (portraitBriefing.open) portraitBriefing.close();
         if (mobileSettlement) {
@@ -249,13 +249,8 @@ function showPage(page: Page): void {
 }
 for (const button of portraitButtons) {
     button.addEventListener("click", () => {
-        const page = button.dataset.portraitPage as keyof typeof portraitGroups;
-        if (portraitGroup === portraitGroups[page]) {
-            portraitGroup = undefined;
-            render();
-        } else {
-            showPage(page);
-        }
+        const page = button.dataset.portraitPage as Page;
+        if (portraitGroup !== page) showPage(page);
     });
 }
 function rows(id: string, values: [string, string][]): void {
@@ -291,7 +286,11 @@ function applyStreet(events: CustomerEvent[]): void {
             : "Just passing by. Maybe next time!";
     }
     if (state.phase === "results" && history[history.length - 1] !== state) {
-        if (portraitEnabled && portraitViewport.matches) mobileSettlement = state;
+        if (portraitEnabled && portraitViewport.matches) {
+            mobileSettlement = state;
+            portraitGroup = "recipe";
+            consoleContent.scrollTop = 0;
+        }
         history.push(state);
         if (!challengeComplete()) state = withCustomerProfiles(withWeatherForecast(nextDay(state)));
         openingCheckpoint = null;
@@ -461,7 +460,6 @@ element("open").addEventListener("click", () =>
         if (openingReadiness(planned).cups === 0) showPage("supplies");
         else if (planned.cash < openingCosts(planned).fees) showPage("rent");
         const opened = openDay(planned);
-        portraitGroup = undefined;
         openingCheckpoint = { ...opened, phase: "preparation" };
         if (!saveBlocked && desktopSave) {
             queueDesktopSave(encodeSave(openingCheckpoint, history));
@@ -483,7 +481,7 @@ element("open").addEventListener("click", () =>
     }),
 );
 function resetPresentation(): void {
-    portraitGroup = undefined;
+    portraitGroup = "recipe";
     mobileSettlement = undefined;
     if (portraitBriefing.open) portraitBriefing.close();
     reactions = { bought: 0, price: 0, passed: 0, "sold-out": 0, abandoned: 0 };
@@ -513,10 +511,7 @@ function dismissPortraitBriefing(): void {
     if (wasSettlement && challengeComplete()) {
         showMainMenu();
     } else if (wasSettlement) {
-        portraitGroup = undefined;
-        currentPage = "recipe";
-        consoleContent.scrollTop = 0;
-        render();
+        showPage("recipe");
         element("open").focus({ preventScroll: true });
     }
 }
@@ -937,10 +932,10 @@ function render(): void {
     app.dataset.phase = state.phase;
     app.dataset.view = currentPage;
     if (portraitEnabled) {
-        app.dataset.portraitGroup = portraitGroup ?? "";
+        app.dataset.portraitGroup = portraitGroup;
         for (const button of portraitButtons) {
             button.disabled = !prep;
-            button.setAttribute("aria-expanded", String(button.dataset.portraitPage === portraitGroup));
+            button.setAttribute("aria-pressed", String(prep && button.dataset.portraitPage === portraitGroup));
         }
     }
     audio.setPhase(state.phase);

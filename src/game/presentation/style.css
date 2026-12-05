@@ -1260,7 +1260,7 @@ html[lang="ko"] .date-unit { display: none; }
 .portrait-game .layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) 100px;
+    grid-template-rows: minmax(0, 44fr) minmax(0, 56fr);
     height: 100%;
     min-height: 0;
     gap: 4px;
@@ -1297,7 +1297,7 @@ html[lang="ko"] .date-unit { display: none; }
     gap: 4px;
 }
 .portrait-game .portrait-navigation button { min-height: 44px; }
-.portrait-game .portrait-navigation button[aria-expanded="true"] { background: #c5dca1; color: #233522; }
+.portrait-game .portrait-navigation button[aria-pressed="true"] { background: #c5dca1; color: #233522; }
 .portrait-game #app[data-phase="selling"] .portrait-navigation { display: none; }
 
 .portrait-game .toolbar {
@@ -1324,11 +1324,11 @@ html[lang="ko"] .date-unit { display: none; }
 .portrait-game .toolbar .staff-portrait { width: 18px; height: 18px; }
 .portrait-game #app[data-portrait-group="recipe"] .toolbar button:not(:is([data-page="recipe"], [data-page="marketing"], [data-page="supplies"])),
 .portrait-game #app[data-portrait-group="upgrades"] .toolbar button:not(:is([data-page="upgrades"], [data-page="rent"], [data-page="staff"])),
-.portrait-game #app[data-portrait-group="results"] .toolbar { display: none; }
+.portrait-game #app[data-portrait-group="results"] .toolbar,
+.portrait-game #app[data-phase="selling"] .toolbar { display: none; }
 .portrait-game .panel,
 .portrait-game #app[data-phase="selling"] .panel {
     display: flex;
-    justify-content: center;
     grid-row: 2;
     min-width: 0;
     min-height: 0;
@@ -1337,19 +1337,13 @@ html[lang="ko"] .date-unit { display: none; }
     overflow: hidden;
 }
 .portrait-game .console-content {
-    position: absolute;
-    z-index: 2;
-    inset: auto 0 calc(100% + 4px);
-    display: none;
-    max-height: 54vh;
-    max-height: 54dvh;
-    padding: 6px;
+    position: relative;
+    display: block;
+    flex: 1;
+    min-height: 0;
     overflow: auto;
     overscroll-behavior: contain;
-    background: #078a2b;
-    border: 3px ridge #85b650;
 }
-.portrait-game #app:not([data-portrait-group=""]):not([data-phase="selling"]) .console-content { display: block; }
 .portrait-game .daily-strip {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));

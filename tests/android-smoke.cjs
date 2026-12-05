@@ -167,7 +167,7 @@ async function observeAudio(page, tap, observations) {
 
 async function openPortraitConsole(page, tap, group) {
     const section = page.locator(`[data-portrait-page="${group}"]`);
-    if (await section.isVisible() && await section.getAttribute("aria-expanded") !== "true") {
+    if (await section.isVisible() && await section.getAttribute("aria-pressed") !== "true") {
         await tap(`[data-portrait-page="${group}"]`);
     }
 }
