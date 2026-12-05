@@ -85,6 +85,7 @@ export class StartMenu {
         this.el("menu-help").onclick = hooks.help;
         this.el("menu-options").onclick = hooks.options;
         this.el("menu-quit").onclick = hooks.quit;
+        this.el("menu-import").hidden = Boolean(hooks.singleSave);
         this.el("menu-import").onclick = hooks.import;
         this.el("menu-inspect").onclick = () => hooks.enter(true);
         this.el("menu-credits").onclick = () => this.el<HTMLDialogElement>("menu-credits-dialog").showModal();
@@ -191,7 +192,9 @@ export class StartMenu {
         this.root.querySelector<HTMLElement>(".menu-selection-label")!.textContent = recovering ? "SAVE RECOVERY" : this.creating ? "NEW COMPANY" : "SELECTED COMPANY";
         this.el("menu-company-info").textContent = "";
         if (recovering) {
-            this.el("menu-company-info").textContent = "Your existing save is protected.\n\nRetry recovery or import a compatible backup. The existing file will be kept.";
+            this.el("menu-company-info").textContent = this.hooks.singleSave
+                ? "Your existing save is protected. Retry recovery."
+                : "Your existing save is protected.\n\nRetry recovery or import a compatible backup. The existing file will be kept.";
         } else if (chosen) {
             const summary = this.summary(this.selected, chosen);
             const name = document.createElement("strong"), detail = document.createElement("span");

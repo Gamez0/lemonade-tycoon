@@ -82,8 +82,7 @@
 .single-save-menu .menu-save-details { font-size: 13px; }
 .single-save-menu #menu-continue { grid-column: 1 / -1; order: 3; }
 .single-save-menu :is(#menu-new, #menu-challenge, #menu-retry, #menu-inspect) { order: 4; }
-.single-save-menu :is(#menu-options, #menu-help, #menu-import) { order: 5; }
-.single-save-menu #menu-import { grid-column: 1 / -1; }
+.single-save-menu :is(#menu-options, #menu-help) { order: 5; }
 .single-save-menu #menu-status {
     grid-column: 1 / -1;
     order: 6;

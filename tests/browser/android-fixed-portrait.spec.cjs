@@ -7,6 +7,8 @@ for (const viewport of [{ width: 320, height: 520 }, { width: 390, height: 760 }
         await page.setViewportSize(viewport);
         await page.goto('/?layout=portrait');
         await expect(page.locator('#app:not([inert])')).toBeVisible();
+        await expect(page.locator('#export-save')).toBeHidden();
+        await expect(page.locator('#import-save')).toBeHidden();
         const map = page.locator('.world-column');
         const consolePanel = page.locator('.management-column');
         const initialMap = await map.boundingBox();
@@ -120,6 +122,7 @@ test('mobile resumes and replaces only the active save', async ({ page }) => {
     await expect(page.locator('#app:not([inert])')).toBeVisible();
     await expect(page.locator('#start-menu')).toBeHidden();
     await page.goto('/');
+    await expect(page.locator('#menu-import')).toBeVisible();
     await expect(page.locator('[data-company="0"] .company-name')).toHaveText('Company 1');
     await expect(page.locator('[data-company="1"] .company-name')).toHaveText('Replacement Stand');
 });
@@ -128,7 +131,8 @@ test('mobile shows recovery instead of starting over when the save is damaged', 
     await page.addInitScript(() => localStorage.setItem('lemonade-tycoon.reboot.save', '{damaged'));
     await page.goto('/?layout=portrait');
     await expect(page.locator('#start-menu')).toBeVisible();
-    await expect(page.locator('#menu-import')).toBeVisible();
+    await expect(page.locator('#menu-import')).toBeHidden();
+    await expect(page.locator('#menu-retry')).toBeVisible();
     await expect(page.locator('#menu-continue')).toBeDisabled();
     await expect(page.locator('#app')).toHaveAttribute('inert', '');
     expect(await page.evaluate(() => localStorage.getItem('lemonade-tycoon.reboot.save'))).toBe('{damaged');

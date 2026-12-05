@@ -378,32 +378,6 @@ function pickerNodes() {
     return adb("shell", "cat", "/sdcard/lemonade-picker.xml").match(/<node [^>]+>/g) || [];
 }
 
-function tapPickerNode(node) {
-    const bounds = node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-    assert(bounds, node);
-    const [, x1, y1, x2, y2] = bounds.map(Number);
-    adb("shell", "input", "tap", String(Math.floor((x1 + x2) / 2)), String(Math.floor((y1 + y2) / 2)));
-}
-
-async function pickerElement(matches) {
-    let node;
-    await expect.poll(() => {
-        node = pickerNodes().find(matches);
-        return Boolean(node);
-    }).toBe(true);
-    return node;
-}
-
-async function pickDownload(name) {
-    const nodes = pickerNodes();
-    const file = node => node.includes(`text="${name}"`);
-    if (!nodes.some(file)) {
-        tapPickerNode(await pickerElement(node => node.includes('content-desc="Show roots"')));
-        tapPickerNode(await pickerElement(node => node.includes('text="Downloads"')));
-    }
-    tapPickerNode(await pickerElement(file));
-}
-
 async function lifecycle() {
     const completed = [];
     let opening;
@@ -476,53 +450,13 @@ async function lifecycle() {
             assert.equal(JSON.parse(settled).history.length, 2);
         });
         stopGame();
-        const exportName = "lemonade-tycoon-day-3.json";
-        const download = `/sdcard/Download/${exportName}`;
-        const fixture = require("./fixtures/alpha24-v13-economy.json").cases[0].document;
-        fs.writeFileSync(`${evidence}/legacy-v13.json`, JSON.stringify(fixture));
-        fs.writeFileSync(`${evidence}/damaged.json`, "{");
-        adb("push", `${evidence}/legacy-v13.json`, "/sdcard/Download/legacy-v13.json");
-        adb("push", `${evidence}/damaged.json`, "/sdcard/Download/damaged.json");
-
         await play(async (page, tap) => {
             await restore(page, tap, settled);
             await openResults(page, tap);
             await expect(page.locator("#result-intro")).toContainText("Day 2");
             completed.push("immediate force stop after settlement restores next day and the ledger");
-            await openPortraitConsole(page, tap, "recipe");
-            await tap("#export-save");
-            tapPickerNode(await pickerElement(node => /text="save"/i.test(node)));
-            await expect(page.locator("#save-status")).toHaveText("Save exported");
-            assert.deepEqual(JSON.parse(adb("shell", "cat", download)), JSON.parse(settled));
-            completed.push("native JSON export contains the saved state and ledger");
-            screenshot("backup-exported");
-
-            await openPortraitConsole(page, tap, "recipe");
-            await tap("#import-save");
-            await pickDownload("damaged.json");
-            await expect(page.locator("#save-status")).toHaveText("Save file is not valid JSON.");
-            assert.deepEqual(JSON.parse(await saveOnDevice(page)), JSON.parse(settled));
-            completed.push("damaged import leaves the live save unchanged");
-
-            await openPortraitConsole(page, tap, "recipe");
-            await tap("#import-save");
-            await pickDownload("legacy-v13.json");
-            await expect(page.locator("#save-status")).toContainText("Imported save");
-            const migrated = JSON.parse(await saveOnDevice(page));
-            assert.equal(migrated.version, 14);
-            assert.equal(migrated.state.day, fixture.state.day);
-            assert.equal(migrated.state.cash, fixture.state.cash);
-            assert.deepEqual(migrated.state.stock, fixture.state.stock);
-            await verifyBusiness(page, migrated);
-            completed.push("native legacy import migrates schema 13 to 14");
-
-            await openPortraitConsole(page, tap, "recipe");
-            await tap("#import-save");
-            await pickDownload(exportName);
-            await expect(page.locator("#save-status")).toContainText("Imported save");
-            await verifyBusiness(page, JSON.parse(settled));
-            assert.deepEqual(JSON.parse(await saveOnDevice(page)), JSON.parse(settled));
-            completed.push("native JSON round trip restores the exported business");
+            await expect(page.locator("#export-save")).toBeHidden();
+            await expect(page.locator("#import-save")).toBeHidden();
 
             await page.evaluate(({ key, backup, raw }) => {
                 window.androidSave.setItem(backup, raw);

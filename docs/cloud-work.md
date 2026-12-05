@@ -12,6 +12,11 @@
 확인했다. 실기기와 Android WebView 실행은 별도 검증 대상이다. 자동 구매와
 지역 진행의 운영 규칙은 명세의 미결 항목에 남겨 두었다.
 
+모바일 단일 저장 화면과 게임 하단에서 수동 저장 파일 가져오기·내보내기
+버튼을 숨겼다. 기기 자동 저장과 손상 시 복구 재시도를 유지한다.
+Android 자산 빌드, 타입 검사, 브라우저 세로 화면 테스트 4건을 통과했다.
+Android WebView 실기기 검증은 남아 있다.
+
 ## Android bilingual controls and system text — 2026-12-05 KST
 
 [PR #340](https://github.com/Gamez0/lemonade-tycoon/pull/340) covers English

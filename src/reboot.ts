@@ -172,6 +172,8 @@ function arrangePortrait(): void {
     }
 }
 if (portraitEnabled) {
+    element("export-save").hidden = true;
+    element("import-save").hidden = true;
     arrangePortrait();
     portraitViewport.addEventListener("change", () => {
         arrangePortrait();
@@ -213,6 +215,7 @@ function text(id: string, value: string): void {
     const displayed = tr(value);
     if (target.textContent !== displayed) target.textContent = displayed;
 }
+if (portraitEnabled) text("save-help", "Saves are automatic before opening and after results. Closing during sales replays the paid opening without another fee. New business requires a second confirmation.");
 function persist(): void {
     if (state.phase === "selling" || saveBlocked) return;
     if (desktopSave) {
@@ -225,7 +228,7 @@ function persist(): void {
         writeSave(saveStorage, state, history);
         text("save-status", "Saved on this device");
     } catch {
-        text("save-status", "Storage unavailable · export a backup");
+        text("save-status", portraitEnabled ? "Storage unavailable" : "Storage unavailable · export a backup");
     }
 }
 function queueDesktopSave(raw: string, status = "Saved on this PC"): Promise<void> {
@@ -1046,7 +1049,8 @@ function render(): void {
     text("management-bill", `Opening bill ${money(due)} | Wages ${money(pricesFor(state).wages[state.management.staff])} | Ads ${money(pricesFor(state).advertising[state.management.advertising])}`);
     const bankrupt = !automatic && isBankrupt(state);
     element("business-warning").hidden = !prep || (!bankrupt && state.cash >= due && !state.pendingLocation);
-    text("business-warning", bankrupt ? (state.business
+    text("business-warning", bankrupt && portraitEnabled ? "Not enough cash or stock to open. Confirm New business to restart."
+        : bankrupt ? (state.business
         ? "Not enough cash or stock to resume today's paid recipe. Export your save or confirm New business to restart."
         : "Not enough cash or stock for a paper cup, even with a zero-ingredient recipe. Export your save or confirm New business to restart.")
         : state.cash < due ? "Opening costs exceed cash. Reduce ads, dismiss staff or use Rent to return to the free Neighborhood."
@@ -1267,7 +1271,7 @@ pendingRestore = restore().then(async () => {
     try {
         await readCompanies();
         if (portraitEnabled && !saveBlocked && !companies.blocked) enterCompany();
-        else menu.show(saveBlocked ? "Existing save is protected. Import a compatible backup." : "");
+        else menu.show(saveBlocked ? (portraitEnabled ? "Save could not be restored." : "Existing save is protected. Import a compatible backup.") : "");
     }
     catch (error) { menu.show(error instanceof Error ? error.message : "Company list could not be restored."); }
 });
