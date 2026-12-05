@@ -24,6 +24,9 @@ for (const viewport of [{ width: 320, height: 520 }, { width: 390, height: 760 }
         const content = page.locator('.console-content');
         const preparation = page.locator('[data-portrait-page="recipe"]');
         await expect(content).toBeVisible();
+        expect(await page.locator('.recipe-row').evaluateAll(rows =>
+            rows.every(row => row.scrollWidth <= row.clientWidth),
+        )).toBe(true);
         await preparation.tap();
         await expect(preparation).toHaveAttribute('aria-pressed', 'true');
         await expect(page.locator('[data-page="staff"]')).toBeHidden();
