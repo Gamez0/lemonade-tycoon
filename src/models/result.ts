@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 export default class Result extends Phaser.Events.EventEmitter {
     private profit: number;
     private cupsSold: number;

@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 import { LOCATIONS_DATA } from "../data/locations";
 import { RentedLocation } from "../models/location";
 import { TextButton } from "./text-button";

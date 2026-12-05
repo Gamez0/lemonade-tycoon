@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 import { RentedLocation } from "../models/location";
 import { LocationCarouselWithRentButton } from "./location-carousel-with-rent-button";
 import { TitleText } from "./title-text";

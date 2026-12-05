@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 export class PlusButton extends Phaser.GameObjects.Image {
     constructor(scene: Phaser.Scene, x: number, y: number) {
         super(scene, x, y, "plus");

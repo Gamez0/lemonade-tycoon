@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 import { ItemPurchaseContainer } from "./item-purchase-container";
 
 class BuyItems extends Phaser.GameObjects.Container {

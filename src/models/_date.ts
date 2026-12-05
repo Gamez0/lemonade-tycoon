@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 export default class _Date extends Phaser.Events.EventEmitter {
     year: number;
     month: number;

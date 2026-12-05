@@ -9,8 +9,8 @@ export default defineConfig({
     build: {
         ...web.build,
         outDir: 'desktop-dist',
-        rollupOptions: {
-            ...web.build.rollupOptions,
+        rolldownOptions: {
+            ...web.build.rolldownOptions,
             input: { reboot: 'index.html' },
         },
     },

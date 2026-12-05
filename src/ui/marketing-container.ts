@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 import Price from "../models/price";
 import { DescriptionText } from "./description-text";
 import { MinusButton } from "./minus-button";

@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 import { Customer } from "./customer";
 
 export default class CustomerQueue extends Phaser.Events.EventEmitter {

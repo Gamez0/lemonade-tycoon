@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 export class Review {
     private characterIndex: number;
     private text: string;

@@ -15,7 +15,7 @@ export function createArt(scene: Phaser.Scene): void {
     const poly = (coords: number[], color: number, outline = true) => {
         const points = Array.from(
             { length: coords.length / 2 },
-            (_, i) => new Phaser.Geom.Point(Math.round(coords[i * 2]), Math.round(coords[i * 2 + 1])),
+            (_, i) => new Phaser.Math.Vector2(Math.round(coords[i * 2]), Math.round(coords[i * 2 + 1])),
         );
         g.fillStyle(color).fillPoints(points, true);
         if (outline) g.lineStyle(1, ink, 1).strokePoints(points, true);

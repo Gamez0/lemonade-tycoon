@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 export class TextButton extends Phaser.GameObjects.Container {
     private startButton: Phaser.GameObjects.Text;
     private emptyButton: Phaser.GameObjects.Rectangle;

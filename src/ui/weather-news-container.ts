@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 // work time: 8:00 am - 20:00 pm (12 hours)
 // idea: work time control. (can have break time)
 

@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 import { RentedLocation } from "../models/location";
 import Price from "../models/price";
 import { Recipe } from "../models/recipe";

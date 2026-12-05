@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 export default class LemonadePitcher extends Phaser.Events.EventEmitter {
     private _amount: number;
 

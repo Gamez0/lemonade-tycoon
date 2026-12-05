@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 import { SUPPLIES_LIMIT } from "../constants";
 import { Budget } from "../models/budget";
 import { RentedLocation } from "../models/location";

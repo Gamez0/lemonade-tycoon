@@ -20,11 +20,11 @@ export default defineConfig({
     base: "./",
     logLevel: "warning",
     build: {
-        rollupOptions: {
+        rolldownOptions: {
             input: { reboot: "index.html", legacy: "legacy.html" },
             output: {
-                manualChunks: {
-                    phaser: ["phaser"],
+                codeSplitting: {
+                    groups: [{ name: "phaser", test: /node_modules[\\/]phaser[\\/]/ }],
                 },
             },
         },

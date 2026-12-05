@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 export class TitleText extends Phaser.GameObjects.Text {
     constructor(
         scene: Phaser.Scene,

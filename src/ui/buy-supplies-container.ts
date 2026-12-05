@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 import { TextButton } from "./text-button";
 import { BuyLemons, BuySugar, BuyIce, BuyCups } from "./buy-items";
 import { SuppliesTotalAmount, SuppliesTotalPrice } from "./game-control-container";
