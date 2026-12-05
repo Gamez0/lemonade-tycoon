@@ -165,6 +165,14 @@ async function observeAudio(page, tap, observations) {
     observations.audioResumed = await audio();
 }
 
+async function finishPortraitSettlement(page, tap) {
+    if (await page.locator('html').evaluate(root => root.classList.contains('portrait-game'))) {
+        await expect(page.locator('#portrait-briefing')).toBeVisible();
+        await tap('#portrait-briefing-done');
+        await tap('[data-page="results"]');
+    }
+}
+
 async function helpLabelHeight(page) {
     return page.locator("#help-open").evaluate(button => {
         const range = document.createRange();
@@ -201,6 +209,7 @@ async function verifyKoreanControls(page, tap) {
     await expect(page.locator("#selling"), "Day 2 must enter sales before checking Skip").toBeVisible();
     await expect(page.locator("#skip")).toHaveAccessibleName("바로 정산");
     await tap("#skip");
+    await finishPortraitSettlement(page, tap);
     await expect(page.locator("#result-intro")).toContainText("2일차");
     screenshot("07-korean-large-text-report");
 }
@@ -290,6 +299,7 @@ async function inspectSupport() {
                     observations.order.afterOpen = await text("#message");
                     await expect(page.locator("#selling")).toBeVisible();
                     await tap("#skip");
+                    await finishPortraitSettlement(page, tap);
                     await expect(page.locator("#result-intro")).toContainText(`Day ${day} ·`);
                     observations.daysCompleted.push(day);
                     screenshot(`report-day-${day}`);
@@ -437,6 +447,7 @@ async function lifecycle() {
             await tap("#open");
             await expect(page.locator("#selling")).toBeVisible();
             await tap("#skip");
+            await finishPortraitSettlement(page, tap);
             await expect(page.locator("#result-intro")).toContainText("Day 1");
             settled = await saveOnDevice(page);
             assert.equal(JSON.parse(settled).history.length, 1);
@@ -462,6 +473,7 @@ async function lifecycle() {
             await tap("#open");
             await expect(page.locator("#selling")).toBeVisible();
             await tap("#skip");
+            await finishPortraitSettlement(page, tap);
             await expect(page.locator("#result-intro")).toContainText("Day 2");
             settled = await saveOnDevice(page);
             assert.equal(JSON.parse(settled).history.length, 2);
@@ -587,6 +599,7 @@ async function main() {
             }));
             screenshot("02-selling");
             await tap("#skip");
+            await finishPortraitSettlement(page, tap);
             await expect(page.locator("#results")).toBeVisible();
             await expect(page.locator("#result-intro")).toContainText("Day 1");
             const values = page.locator("#result-values dd");

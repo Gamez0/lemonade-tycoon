@@ -13,6 +13,7 @@ export const markup = `
 <section class="resource-bar" aria-label="Supplies and cash">
  ${ITEM_KEYS.map((item) => `<span><span class="sr-only">${ITEMS[item].name}: </span>${icon(item)}<strong id="inventory-${item}">0</strong></span>`).join("")}
  <strong id="cash" aria-label="Cash on hand"></strong>
+ <span class="portrait-date"></span><button id="portrait-weather" type="button" aria-label="Weather forecast"><span class="portrait-weather-icon" aria-hidden="true"></span><span id="portrait-weather-temperature"></span></button>
 </section>
 <div class="control-row">
  <nav class="toolbar" aria-label="Business screens">
@@ -27,6 +28,7 @@ export const markup = `
  <section class="management-column" aria-label="Business controls">
   <section class="daily-strip" aria-label="Today's performance"><h2>Performance</h2><div><span>Cups sold</span><strong id="sold">0</strong></div><div><span>Revenue</span><strong id="revenue">$0.00</strong></div><div><span>Profit</span><strong id="profit">$0.00</strong></div><div class="reactions" aria-label="Customer reactions"><span title="Customers served">${icon("happy")}<strong id="reaction-bought">0</strong><small>Served</small></span><span title="Left because of the price">${icon("expensive")}<strong id="reaction-price">0</strong><small>Price</small></span><span title="Passersby who did not buy">${icon("passing")}<strong id="reaction-passed">0</strong><small>Passed</small></span><span title="Could not buy: empty stock">${icon("empty")}<strong id="reaction-sold-out">0</strong><small>Empty</small></span><span title="Left after waiting">${icon("clock")}<strong id="reaction-abandoned">0</strong><small>Wait</small></span></div><p id="feedback" class="live-news" aria-live="off"></p></section>
   <section class="panel" aria-labelledby="panel-title">
+   <div class="console-content">
    <h2 id="panel-title">Recipe</h2>
    <div id="preparation">
     <div id="rent-page" class="control-page" hidden>
@@ -51,6 +53,7 @@ export const markup = `
    </div>
    <div id="selling" hidden><dl class="settings-table"><dt>Location</dt><dd id="setting-location"></dd><dt>Rent / moving</dt><dd id="setting-rent"></dd><dt>Cup price</dt><dd id="setting-price"></dd><dt>Pitcher / ice per cup</dt><dd class="setting-recipe">${(["lemon", "sugar", "ice"] as const).map((item) => `<span>${icon(item)}<b id="setting-${item}"></b></span>`).join("")}</dd><dt>Equipment</dt><dd id="setting-equipment"></dd><dt>Staff / ads</dt><dd id="setting-management"></dd><dt>Pitchers made</dt><dd id="setting-pitchers"></dd><dt>In pitcher</dt><dd id="pitcher-cups"></dd><dt>Ready to serve</dt><dd id="setting-capacity"></dd></dl><p class="hint">Empty pitchers refill automatically. Recipe and price stay fixed today.</p></div>
    <div id="results" hidden><nav class="report-tabs" aria-label="Reports"><button data-report="daily" aria-pressed="true">${icon("calendar")}Daily</button><button data-report="ledger" aria-pressed="false">${icon("results")}Profit &amp; loss</button><button data-report="graph" aria-pressed="false">${icon("graph")}Profit graph</button><button data-report="balance" aria-pressed="false">${icon("balance")}Balance sheet</button></nav><label id="report-day-picker" class="report-day-picker" hidden>Completed day <select id="report-day" aria-label="Completed report day"></select></label><p class="intro" id="result-intro"></p><div id="profit-graph" hidden></div><div class="report-content"><dl id="result-values"></dl><aside id="report-commentary"><span id="report-face"></span><strong id="report-verdict"></strong><p id="report-response"></p></aside></div><p class="hint">Profit: sales minus ingredients and operating costs. Cash: sales minus purchases, equipment and operating costs.</p></div>
+   </div>
    <div id="day-actions"><div class="cost-line"><span>Estimated cost / cup</span><strong id="unit-cost"></strong></div><div class="capacity"><span>Ready to serve</span><strong id="capacity"></strong></div><p id="supply-warning" class="hint" role="status" hidden></p><button id="open" class="primary">Start day <span>▶</span></button></div>
    <button id="next" class="primary" hidden><span id="next-day-label">Prepare next day</span><span>▶</span></button>
    <p id="business-warning" class="hint" role="status" hidden></p><p id="message" role="status" aria-live="polite"></p>
@@ -64,6 +67,17 @@ export const markup = `
   </div>
  </section>
 </main>
+<dialog id="portrait-briefing" aria-labelledby="portrait-briefing-title">
+ <div class="portrait-briefing-body">
+  <h2 id="portrait-briefing-title" tabindex="-1"></h2>
+  <dl id="portrait-totals" hidden></dl>
+  <section id="portrait-outlook" aria-labelledby="portrait-outlook-title">
+   <h3 id="portrait-outlook-title"></h3>
+   <p id="portrait-outlook-weather"></p><p id="portrait-outlook-news" hidden></p>
+  </section>
+ </div>
+ <button id="portrait-briefing-done" class="primary" type="button"></button>
+</dialog>
 <footer><button id="help-open" class="text-button">Help / Sound</button><span id="goal"></span><button id="restart" class="text-button">New business</button><button id="export-save" class="text-button">Export save</button><button id="import-save" class="text-button">Import save</button><input id="save-file" class="sr-only" type="file" accept=".json,application/json"><a href="./legacy.html">Legacy game</a><small id="save-status" role="status">Saved on this device</small></footer>
 <dialog id="help-dialog" aria-labelledby="help-title"><div class="help-heading"><h2 id="help-title">Willow Lane · Help and settings</h2><button id="help-close">CLOSE</button></div>
 <fieldset id="language-settings"><legend>Language</legend><label>Language <select id="language" aria-label="Language"><option value="en" data-no-translate>English</option><option value="ko" data-no-translate>한국어</option></select></label></fieldset>

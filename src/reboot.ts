@@ -129,6 +129,41 @@ let saveQueue = Promise.resolve();
 let savedSnapshot: string | null = null;
 const app = document.querySelector<HTMLDivElement>("#app")!;
 app.innerHTML = markup;
+const portraitViewport = matchMedia("(orientation: portrait)");
+const portraitEnabled = !desktopSave && (Boolean(androidSave) || new URLSearchParams(location.search).get("layout") === "portrait");
+const toolbar = app.querySelector(".toolbar")!;
+const toolbarHome = toolbar.parentElement!;
+const consoleColumn = app.querySelector(".management-column")!;
+const consoleContent = app.querySelector<HTMLElement>(".console-content")!;
+const performanceStrip = app.querySelector(".daily-strip")!;
+const gameFooter = app.querySelector("footer")!;
+const portraitBriefing = element<HTMLDialogElement>("portrait-briefing");
+let mobileSettlement: State | undefined;
+function arrangePortrait(): void {
+    const active = portraitEnabled && portraitViewport.matches;
+    document.documentElement.classList.toggle("portrait-game", active);
+    if (active) {
+        consoleColumn.prepend(toolbar);
+        consoleContent.prepend(performanceStrip);
+        consoleContent.append(gameFooter);
+    } else {
+        toolbarHome.prepend(toolbar);
+        consoleColumn.prepend(performanceStrip);
+        app.append(gameFooter);
+        if (portraitBriefing.open) portraitBriefing.close();
+        if (mobileSettlement) {
+            mobileSettlement = undefined;
+            currentPage = "results";
+        }
+    }
+}
+if (portraitEnabled) {
+    arrangePortrait();
+    portraitViewport.addEventListener("change", () => {
+        arrangePortrait();
+        render();
+    });
+}
 const helpDialog = element<HTMLDialogElement>("help-dialog");
 app.after(helpDialog);
 if (desktopSave) fitDesktopMap(app);
@@ -200,6 +235,7 @@ function orderCost(): number {
 }
 function showPage(page: Page): void {
     currentPage = page;
+    consoleContent.scrollTop = 0;
     text("message", "");
     render();
 }
@@ -236,10 +272,11 @@ function applyStreet(events: CustomerEvent[]): void {
             : "Just passing by. Maybe next time!";
     }
     if (state.phase === "results" && history[history.length - 1] !== state) {
+        if (portraitEnabled && portraitViewport.matches) mobileSettlement = state;
         history.push(state);
         if (!challengeComplete()) state = withCustomerProfiles(withWeatherForecast(nextDay(state)));
         openingCheckpoint = null;
-        currentPage = "results";
+        currentPage = mobileSettlement ? "recipe" : "results";
         reportPage = "daily";
         reportDay = null;
         persist();
@@ -426,6 +463,8 @@ element("open").addEventListener("click", () =>
     }),
 );
 function resetPresentation(): void {
+    mobileSettlement = undefined;
+    if (portraitBriefing.open) portraitBriefing.close();
     reactions = { bought: 0, price: 0, passed: 0, "sold-out": 0, abandoned: 0 };
     street = null;
     openingCheckpoint = null;
@@ -446,6 +485,27 @@ function resetPresentation(): void {
     element<HTMLInputElement>("price").value = (state.plan.price / 100).toFixed(2);
     for (const input of document.querySelectorAll("input")) input.removeAttribute("aria-invalid");
 }
+function dismissPortraitBriefing(): void {
+    const wasSettlement = Boolean(mobileSettlement);
+    mobileSettlement = undefined;
+    portraitBriefing.close();
+    if (wasSettlement && challengeComplete()) {
+        showMainMenu();
+    } else if (wasSettlement) {
+        showPage("recipe");
+        element("open").focus({ preventScroll: true });
+    }
+}
+element("portrait-weather").addEventListener("click", () => {
+    if (!portraitBriefing.open) portraitBriefing.showModal();
+    render();
+    element("portrait-briefing-title").focus({ preventScroll: true });
+});
+element("portrait-briefing-done").addEventListener("click", dismissPortraitBriefing);
+portraitBriefing.addEventListener("cancel", event => {
+    event.preventDefault();
+    dismissPortraitBriefing();
+});
 element("speed").addEventListener("click", () => {
     fast = !fast;
     scene.setSpeed(fast ? 4 : 1);
@@ -746,6 +806,33 @@ function render(): void {
     const low = temperatures ? Math.min(...temperatures) : weather.temperature;
     const high = temperatures ? Math.max(...temperatures) : weather.temperature;
     text("weather", low === high ? low + "°C" : `${low}–${high}°C`);
+    if (portraitEnabled) {
+        app.querySelector(".portrait-date")!.textContent = tr(`Day ${state.day}`);
+        const summary = element("weather").textContent ?? "";
+        element("portrait-weather-temperature").textContent = summary;
+        const weatherIcon = element("portrait-weather").querySelector<HTMLElement>(".portrait-weather-icon")!;
+        if (weatherIcon.dataset.weather !== weather.label) {
+            weatherIcon.dataset.weather = weather.label;
+            weatherIcon.innerHTML = icon(weather.label === "Sunny" ? "sunny" : weather.label === "Cloudy" ? "cloudy" : "rainy");
+        }
+        const completed = mobileSettlement;
+        const news = newsForDay(state.day);
+        const hasNews = news.id !== "ordinary";
+        text("portrait-briefing-title", completed ? `Day ${completed.day} complete` : "Weather forecast");
+        element("portrait-totals").hidden = !completed;
+        if (completed) rows("portrait-totals", [
+            ["Cups sold", String(completed.daily.sold)],
+            ["Revenue", money(completed.daily.revenue)],
+            ["Profit", money(results(completed).profit)],
+        ]);
+        element("portrait-outlook").hidden = ended;
+        text("portrait-outlook-title", completed ? "Tomorrow's forecast" : `Day ${state.day}`);
+        const conditions = forecastRange?.map(entry => tr(entry.label)).filter((label, index, labels) => labels.indexOf(label) === index);
+        text("portrait-outlook-weather", `${conditions?.join(" · ") ?? tr(weather.label)} · ${summary}`);
+        element("portrait-outlook-news").hidden = !hasNews;
+        text("portrait-outlook-news", hasNews ? news.headline : "");
+        text("portrait-briefing-done", completed ? ended ? "Return to menu" : "Prepare next day" : "CLOSE");
+    }
     const weatherArt = element("weather-art");
     weatherArt.hidden = Boolean(forecastRange);
     if (weatherArt.dataset.weather !== weather.label) {
@@ -961,6 +1048,10 @@ function render(): void {
     if (ended) text("goal", "30-day challenge complete.");
     scene.refresh();
     localize(app);
+    if (mobileSettlement && portraitViewport.matches && !portraitBriefing.open && !menuOpen) {
+        portraitBriefing.showModal();
+        element("portrait-briefing-title").focus({ preventScroll: true });
+    }
     localize(helpDialog);
     element<HTMLSelectElement>("language").value = locale();
     if (menuOpen) menu.render();

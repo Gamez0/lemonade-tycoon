@@ -1,5 +1,17 @@
 # Cloud development handoff — 2026-10-05
 
+## Android 세로 화면 셸과 하루 마감
+
+[세로 플레이 경량화 명세](android-portrait-gameplay-spec.md)에 따라 상단 정보,
+고정된 맵, 탭과 내부 스크롤이 있는 하단 콘솔을 구현했다. 마감 팝업 한
+장에서 실적과 다음 날 예보·뉴스를 보여 주고, 버튼 한 번으로 이미 저장된
+다음 날 준비를 연다. 온도와 뉴스는 다음 날 준비의 날씨 버튼에서 다시
+확인할 수 있다. 브라우저에서 `?layout=portrait`로 세로 화면을 미리 본다.
+
+브라우저 320×520·390×760에서 재료 구매, 영업, 정산, 다음 날, 새로고침을
+확인했다. 실기기와 Android WebView 실행은 별도 검증 대상이다. 자동 구매와
+지역 진행의 운영 규칙은 명세의 미결 항목에 남겨 두었다.
+
 ## Android bilingual controls and system text — 2026-12-05 KST
 
 [PR #340](https://github.com/Gamez0/lemonade-tycoon/pull/340) covers English

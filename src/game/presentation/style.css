@@ -1213,3 +1213,150 @@ html[lang="ko"] h1, html[lang="ko"] h2, html[lang="ko"] h3, html[lang="ko"] .sta
 html[lang="ko"] .date-unit { display: none; }
 #language-settings label { display: flex; align-items: center; gap: 8px; }
 #language { font: inherit; color: #173a1d; background: #f2f7d8; padding: 4px; }
+
+.console-content { display: contents; }
+.portrait-date, #portrait-weather { display: none; }
+
+.portrait-game,
+.portrait-game body {
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+}
+.portrait-game #app {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0;
+    padding: 4px;
+    gap: 4px;
+    border: 0;
+    box-shadow: none;
+    overflow: clip;
+}
+.portrait-game #app[hidden] { display: none; }
+.portrait-game .masthead,
+.portrait-game .control-row,
+.portrait-game .world-frame > :not(.scene-window),
+.portrait-game .console-content > #panel-title { display: none; }
+
+.portrait-game .resource-bar {
+    min-height: 38px;
+    margin: 0;
+    padding: 2px 8px;
+    justify-content: space-between;
+}
+.portrait-game .resource-bar > span:not(.portrait-date) { display: none; }
+.portrait-game .resource-bar #cash { margin: 0; }
+.portrait-game .portrait-date,
+.portrait-game #portrait-weather { display: inline-flex; align-items: center; gap: 4px; }
+.portrait-game #portrait-weather { padding: 2px 6px; min-height: 32px; }
+.portrait-game #portrait-weather .pixel-icon { width: 20px; height: 20px; }
+
+.portrait-game .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 42fr) minmax(0, 58fr);
+    height: 100%;
+    min-height: 0;
+    gap: 4px;
+    align-items: stretch;
+}
+.portrait-game .world-column { grid-row: 1; min-height: 0; }
+.portrait-game .management-column {
+    grid-row: 2;
+    min-height: 0;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 4px;
+}
+.portrait-game .world-frame {
+    min-height: 0;
+    height: 100%;
+    padding: 0;
+}
+.portrait-game .scene-window,
+.portrait-game #game-container { height: 100%; }
+.portrait-game #game-container { aspect-ratio: auto; }
+
+.portrait-game .toolbar {
+    display: flex;
+    grid-row: 1;
+    order: 0;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+}
+.portrait-game .toolbar button {
+    flex: 1 0 auto;
+    width: auto;
+    min-width: 40px;
+    min-height: 42px;
+    padding: 2px 4px;
+    font-size: 11px;
+}
+.portrait-game .toolbar .pixel-icon,
+.portrait-game .toolbar .staff-portrait { width: 18px; height: 18px; }
+.portrait-game .panel,
+.portrait-game #app[data-phase="selling"] .panel {
+    display: grid;
+    grid-row: 2;
+    grid-template-rows: minmax(0, 1fr) repeat(4, auto);
+    gap: 2px;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 4px;
+    overflow: hidden;
+}
+.portrait-game .console-content {
+    position: relative;
+    display: block;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+.portrait-game .daily-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-bottom: 4px;
+}
+.portrait-game .daily-strip > :is(h2, .reactions, .live-news) { display: none; }
+.portrait-game #day-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 4px;
+}
+.portrait-game #day-actions[hidden] { display: none; }
+.portrait-game #day-actions .cost-line { display: none; }
+.portrait-game #day-actions .capacity { grid-column: 1; grid-row: 1; margin: 0; }
+.portrait-game #open { grid-column: 2; grid-row: 1; margin: 0; min-height: 42px; }
+.portrait-game #supply-warning { grid-column: 1 / -1; margin: 0; }
+.portrait-game #message:empty { display: none; }
+.portrait-game #message { margin: 0; }
+
+#portrait-briefing {
+    width: min(100% - 16px, 420px);
+    max-height: 57vh;
+    max-height: 57dvh;
+    margin: auto auto 8px;
+    padding: 10px;
+    overflow: hidden;
+}
+#portrait-briefing[open] { display: flex; flex-direction: column; gap: 8px; }
+#portrait-briefing::backdrop { background: rgb(10 35 21 / 35%); }
+.portrait-briefing-body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+#portrait-briefing h2, #portrait-briefing h3, #portrait-briefing p { margin: 0 0 5px; }
+#portrait-totals { display: grid; grid-template-columns: 1fr auto; margin: 0 0 8px; }
+#portrait-totals[hidden] { display: none; }
+#portrait-totals dd { margin: 0; text-align: right; }
+#portrait-briefing-done { flex: none; min-height: 42px; }
