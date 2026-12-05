@@ -1215,7 +1215,7 @@ html[lang="ko"] .date-unit { display: none; }
 #language { font: inherit; color: #173a1d; background: #f2f7d8; padding: 4px; }
 
 .console-content { display: contents; }
-.portrait-date, #portrait-weather { display: none; }
+.portrait-date, #portrait-weather, .portrait-navigation { display: none; }
 
 .portrait-game,
 .portrait-game body {
@@ -1260,7 +1260,7 @@ html[lang="ko"] .date-unit { display: none; }
 .portrait-game .layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 42fr) minmax(0, 58fr);
+    grid-template-rows: minmax(0, 1fr) 100px;
     height: 100%;
     min-height: 0;
     gap: 4px;
@@ -1268,6 +1268,7 @@ html[lang="ko"] .date-unit { display: none; }
 }
 .portrait-game .world-column { grid-row: 1; min-height: 0; }
 .portrait-game .management-column {
+    position: relative;
     grid-row: 2;
     min-height: 0;
     display: grid;
@@ -1282,6 +1283,22 @@ html[lang="ko"] .date-unit { display: none; }
 .portrait-game .scene-window,
 .portrait-game #game-container { height: 100%; }
 .portrait-game #game-container { aspect-ratio: auto; }
+.portrait-game #game-container canvas {
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    object-fit: cover;
+    object-position: 42% center;
+}
+
+.portrait-game .portrait-navigation {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+}
+.portrait-game .portrait-navigation button { min-height: 44px; }
+.portrait-game .portrait-navigation button[aria-expanded="true"] { background: #c5dca1; color: #233522; }
+.portrait-game #app[data-phase="selling"] .portrait-navigation { display: none; }
 
 .portrait-game .toolbar {
     display: flex;
@@ -1305,12 +1322,14 @@ html[lang="ko"] .date-unit { display: none; }
 }
 .portrait-game .toolbar .pixel-icon,
 .portrait-game .toolbar .staff-portrait { width: 18px; height: 18px; }
+.portrait-game #app[data-portrait-group="recipe"] .toolbar button:not(:is([data-page="recipe"], [data-page="marketing"], [data-page="supplies"])),
+.portrait-game #app[data-portrait-group="upgrades"] .toolbar button:not(:is([data-page="upgrades"], [data-page="rent"], [data-page="staff"])),
+.portrait-game #app[data-portrait-group="results"] .toolbar { display: none; }
 .portrait-game .panel,
 .portrait-game #app[data-phase="selling"] .panel {
-    display: grid;
+    display: flex;
+    justify-content: center;
     grid-row: 2;
-    grid-template-rows: minmax(0, 1fr) repeat(4, auto);
-    gap: 2px;
     min-width: 0;
     min-height: 0;
     margin: 0;
@@ -1318,12 +1337,19 @@ html[lang="ko"] .date-unit { display: none; }
     overflow: hidden;
 }
 .portrait-game .console-content {
-    position: relative;
-    display: block;
-    min-height: 0;
+    position: absolute;
+    z-index: 2;
+    inset: auto 0 calc(100% + 4px);
+    display: none;
+    max-height: 54vh;
+    max-height: 54dvh;
+    padding: 6px;
     overflow: auto;
     overscroll-behavior: contain;
+    background: #078a2b;
+    border: 3px ridge #85b650;
 }
+.portrait-game #app:not([data-portrait-group=""]):not([data-phase="selling"]) .console-content { display: block; }
 .portrait-game .daily-strip {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1337,10 +1363,9 @@ html[lang="ko"] .date-unit { display: none; }
     column-gap: 4px;
 }
 .portrait-game #day-actions[hidden] { display: none; }
-.portrait-game #day-actions .cost-line { display: none; }
+.portrait-game #day-actions :is(.cost-line, #supply-warning) { display: none; }
 .portrait-game #day-actions .capacity { grid-column: 1; grid-row: 1; margin: 0; }
 .portrait-game #open { grid-column: 2; grid-row: 1; margin: 0; min-height: 42px; }
-.portrait-game #supply-warning { grid-column: 1 / -1; margin: 0; }
 .portrait-game #message:empty { display: none; }
 .portrait-game #message { margin: 0; }
 

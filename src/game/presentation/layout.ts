@@ -26,9 +26,14 @@ export const markup = `
 </div>
 <main class="layout">
  <section class="management-column" aria-label="Business controls">
+  <nav class="portrait-navigation" aria-label="Business screens">
+   <button type="button" data-portrait-page="recipe" aria-controls="portrait-console" aria-expanded="false">Preparation</button>
+   <button type="button" data-portrait-page="upgrades" aria-controls="portrait-console" aria-expanded="false">Upgrades</button>
+   <button type="button" data-portrait-page="results" aria-controls="portrait-console" aria-expanded="false">Records</button>
+  </nav>
   <section class="daily-strip" aria-label="Today's performance"><h2>Performance</h2><div><span>Cups sold</span><strong id="sold">0</strong></div><div><span>Revenue</span><strong id="revenue">$0.00</strong></div><div><span>Profit</span><strong id="profit">$0.00</strong></div><div class="reactions" aria-label="Customer reactions"><span title="Customers served">${icon("happy")}<strong id="reaction-bought">0</strong><small>Served</small></span><span title="Left because of the price">${icon("expensive")}<strong id="reaction-price">0</strong><small>Price</small></span><span title="Passersby who did not buy">${icon("passing")}<strong id="reaction-passed">0</strong><small>Passed</small></span><span title="Could not buy: empty stock">${icon("empty")}<strong id="reaction-sold-out">0</strong><small>Empty</small></span><span title="Left after waiting">${icon("clock")}<strong id="reaction-abandoned">0</strong><small>Wait</small></span></div><p id="feedback" class="live-news" aria-live="off"></p></section>
   <section class="panel" aria-labelledby="panel-title">
-   <div class="console-content">
+   <div class="console-content" id="portrait-console">
    <h2 id="panel-title">Recipe</h2>
    <div id="preparation">
     <div id="rent-page" class="control-page" hidden>

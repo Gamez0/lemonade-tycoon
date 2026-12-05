@@ -21,8 +21,21 @@ for (const viewport of [{ width: 320, height: 520 }, { width: 390, height: 760 }
             })).toEqual([0, 0]);
         };
 
-        await page.locator('[data-page="supplies"]').tap();
         const content = page.locator('.console-content');
+        const preparation = page.locator('[data-portrait-page="recipe"]');
+        await expect(content).toBeHidden();
+        await preparation.tap();
+        await expect(preparation).toHaveAttribute('aria-expanded', 'true');
+        await expect(page.locator('[data-page="staff"]')).toBeHidden();
+        await page.locator('[data-portrait-page="upgrades"]').tap();
+        await expect(page.locator('[data-page="staff"]')).toBeVisible();
+        await expect(page.locator('[data-page="recipe"]')).toBeHidden();
+        await preparation.tap();
+        await preparation.tap();
+        await expect(content).toBeHidden();
+        await assertViewport();
+        await preparation.tap();
+        await page.locator('[data-page="supplies"]').tap();
         await expect.poll(() => content.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
         for (const item of ['lemon', 'sugar', 'ice', 'cup']) {
             await page.locator(`[data-supply="${item}"]`).tap();
@@ -33,6 +46,7 @@ for (const viewport of [{ width: 320, height: 520 }, { width: 390, height: 760 }
         await assertViewport();
         await page.locator('#open').tap();
         await expect(page.locator('#skip')).toBeVisible();
+        await expect(content).toBeHidden();
         await assertViewport();
 
         await page.locator('#skip').tap();
@@ -49,8 +63,13 @@ for (const viewport of [{ width: 320, height: 520 }, { width: 390, height: 760 }
         await page.locator('#portrait-briefing-done').tap();
         await expect(briefing).toBeHidden();
         await expect(page.locator('#open')).toBeFocused();
+        await expect(content).toBeHidden();
         await expect(page.locator('.portrait-date')).toHaveText('Day 2');
         await assertViewport();
+        const records = page.locator('[data-portrait-page="results"]');
+        await records.tap();
+        await expect(page.locator('#result-intro')).toContainText('Day 1');
+        await records.tap();
 
         await page.locator('#portrait-weather').tap();
         await expect(briefing.locator('#portrait-outlook-weather')).toHaveText(outlook);

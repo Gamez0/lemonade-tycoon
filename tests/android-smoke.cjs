@@ -165,11 +165,26 @@ async function observeAudio(page, tap, observations) {
     observations.audioResumed = await audio();
 }
 
-async function finishPortraitSettlement(page, tap) {
-    if (await page.locator('html').evaluate(root => root.classList.contains('portrait-game'))) {
-        await expect(page.locator('#portrait-briefing')).toBeVisible();
-        await tap('#portrait-briefing-done');
+async function openPortraitConsole(page, tap, group) {
+    const section = page.locator(`[data-portrait-page="${group}"]`);
+    if (await section.isVisible() && await section.getAttribute("aria-expanded") !== "true") {
+        await tap(`[data-portrait-page="${group}"]`);
+    }
+}
+
+async function openResults(page, tap) {
+    if (await page.locator('[data-portrait-page="results"]').isVisible()) {
+        await openPortraitConsole(page, tap, "results");
+    } else {
         await tap('[data-page="results"]');
+    }
+}
+
+async function finishPortraitSettlement(page, tap) {
+    if (await page.locator("html").evaluate(root => root.classList.contains("portrait-game"))) {
+        await expect(page.locator("#portrait-briefing")).toBeVisible();
+        await tap("#portrait-briefing-done");
+        await openResults(page, tap);
     }
 }
 
@@ -182,6 +197,7 @@ async function helpLabelHeight(page) {
 }
 
 async function verifyKoreanControls(page, tap) {
+    await openPortraitConsole(page, tap, "recipe");
     await tap("#help-open");
     await page.locator("#language").selectOption("ko");
     await expect(page.locator("html")).toHaveAttribute("lang", "ko");
@@ -277,6 +293,7 @@ async function inspectSupport() {
             try {
                 for (let day = 1; day <= 3; day++) {
                     await expect(page.locator("#day")).toHaveText(String(day).padStart(2, "0"));
+                    await openPortraitConsole(page, tap, "recipe");
                     await tap('[data-page="supplies"]');
                     const items = day === 1 ? ["lemon", "sugar", "ice", "cup"] : ["lemon", "ice"];
                     for (const item of items) {
@@ -303,6 +320,7 @@ async function inspectSupport() {
                     await expect(page.locator("#result-intro")).toContainText(`Day ${day} ·`);
                     observations.daysCompleted.push(day);
                     screenshot(`report-day-${day}`);
+                    await openPortraitConsole(page, tap, "recipe");
                     await tap('[data-page="recipe"]');
                 }
                 await expect(page.locator("#day")).toHaveText("04");
@@ -338,7 +356,7 @@ async function inspectSupport() {
             await tap("#menu-continue");
             await verifyBusiness(page, savedDayFour);
             assert.deepEqual(JSON.parse(await saveOnDevice(page)), savedDayFour);
-            await tap('[data-page="results"]');
+            await openResults(page, tap);
             await expect(page.locator("#result-intro")).toContainText("Day 3 ·");
             observations.restoredAfterForceStop = { day: 4, reportDay: 3 };
             screenshot("day-four-restored-report");
@@ -417,6 +435,7 @@ async function lifecycle() {
         assert.match(adb("shell", "dumpsys", "package", app), /versionCode=1\b/);
         await play(async (page, tap) => {
             await tap("#menu-continue");
+            await openPortraitConsole(page, tap, "recipe");
             await tap('[data-page="supplies"]');
             for (const item of ["lemon", "sugar", "ice", "cup"]) {
                 await tap(`[data-supply="${item}"]`);
@@ -461,9 +480,10 @@ async function lifecycle() {
         assert.match(adb("shell", "dumpsys", "package", app), /versionCode=2\b/);
         await play(async (page, tap) => {
             await restore(page, tap, settled);
-            await tap('[data-page="results"]');
+            await openResults(page, tap);
             await expect(page.locator("#result-intro")).toContainText("Day 1");
             completed.push("upgrade from versionCode 1 to 2 preserves the business");
+            await openPortraitConsole(page, tap, "recipe");
             await tap('[data-page="supplies"]');
             for (const item of ["lemon", "ice"]) {
                 await tap(`[data-supply="${item}"]`);
@@ -489,9 +509,10 @@ async function lifecycle() {
 
         await play(async (page, tap) => {
             await restore(page, tap, settled);
-            await tap('[data-page="results"]');
+            await openResults(page, tap);
             await expect(page.locator("#result-intro")).toContainText("Day 2");
             completed.push("immediate force stop after settlement restores next day and the ledger");
+            await openPortraitConsole(page, tap, "recipe");
             await tap("#export-save");
             tapPickerNode(await pickerElement(node => /text="save"/i.test(node)));
             await expect(page.locator("#save-status")).toHaveText("Save exported");
@@ -499,12 +520,14 @@ async function lifecycle() {
             completed.push("native JSON export contains the saved state and ledger");
             screenshot("backup-exported");
 
+            await openPortraitConsole(page, tap, "recipe");
             await tap("#import-save");
             await pickDownload("damaged.json");
             await expect(page.locator("#save-status")).toHaveText("Save file is not valid JSON.");
             assert.deepEqual(JSON.parse(await saveOnDevice(page)), JSON.parse(settled));
             completed.push("damaged import leaves the live save unchanged");
 
+            await openPortraitConsole(page, tap, "recipe");
             await tap("#import-save");
             await pickDownload("legacy-v13.json");
             await expect(page.locator("#save-status")).toContainText("Imported save");
@@ -516,6 +539,7 @@ async function lifecycle() {
             await verifyBusiness(page, migrated);
             completed.push("native legacy import migrates schema 13 to 14");
 
+            await openPortraitConsole(page, tap, "recipe");
             await tap("#import-save");
             await pickDownload(exportName);
             await expect(page.locator("#save-status")).toContainText("Imported save");
@@ -566,6 +590,7 @@ async function main() {
             await observeAudio(page, tap, observations);
             await expect(page.locator("#day")).toHaveText("01");
             await expect(page.locator("canvas")).toBeVisible();
+            await openPortraitConsole(page, tap, "recipe");
             await tap('[data-page="supplies"]');
             for (const item of ["lemon", "sugar", "ice", "cup"]) {
                 await tap(`[data-supply="${item}"]`);
@@ -606,6 +631,7 @@ async function main() {
             await expect(values.first()).not.toHaveText("0");
             report = await values.allTextContents();
             screenshot("03-report");
+            await openPortraitConsole(page, tap, "recipe");
             await tap('[data-page="recipe"]');
             await expect(page.locator("#day")).toHaveText("02");
             cash = await page.locator("#cash").textContent();
@@ -620,13 +646,14 @@ async function main() {
             await tap("#menu-continue");
             await expect(page.locator("#day")).toHaveText("02");
             await expect(page.locator("#cash")).toHaveText(cash);
-            await tap('[data-page="results"]');
+            await openResults(page, tap);
             await expect(page.locator("#result-intro")).toContainText("Day 1");
             await expect(page.locator("#result-values dd")).toHaveText(report);
             screenshot("05-restored-report");
             observations.enlargedTextHeight = await helpLabelHeight(page);
             assert(observations.enlargedTextHeight > observations.defaultTextHeight,
                 "Android font scaling did not enlarge the visible Help label");
+            await openPortraitConsole(page, tap, "recipe");
             await tap('[data-page="supplies"]');
             await expect(page.locator('[data-bundle="0"][data-delta="1"]'))
                 .toHaveAccessibleName(/^Add bundle of \d+ Lemon units$/);
