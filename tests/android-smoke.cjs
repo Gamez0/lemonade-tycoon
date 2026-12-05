@@ -239,6 +239,7 @@ async function inspectSupport() {
             return;
         }
 
+        let savedDayFour;
         await play(async (page, tap, session) => {
             await expect.poll(async () => {
                 const { width, height } = await readViewport(page);
@@ -295,6 +296,10 @@ async function inspectSupport() {
                     await tap('[data-page="recipe"]');
                 }
                 await expect(page.locator("#day")).toHaveText("04");
+                await expect.poll(async () => {
+                    savedDayFour = JSON.parse(await saveOnDevice(page));
+                    return savedDayFour?.state.day;
+                }).toBe(4);
             } finally {
                 try {
                     const { width, height } = await readViewport(page);
@@ -316,6 +321,17 @@ async function inspectSupport() {
                     observations.pinchOrBackFailure = error.message;
                 }
             }
+        });
+
+        stopGame();
+        await play(async (page, tap) => {
+            await tap("#menu-continue");
+            await verifyBusiness(page, savedDayFour);
+            assert.deepEqual(JSON.parse(await saveOnDevice(page)), savedDayFour);
+            await tap('[data-page="results"]');
+            await expect(page.locator("#result-intro")).toContainText("Day 3 ·");
+            observations.restoredAfterForceStop = { day: 4, reportDay: 3 };
+            screenshot("day-four-restored-report");
         });
     } catch (error) {
         observations.failure = error.message;
