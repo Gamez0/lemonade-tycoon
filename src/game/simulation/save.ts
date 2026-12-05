@@ -78,6 +78,7 @@ function validLocations(value: Record<string, unknown>, preTenLocations = false)
     const b = value.business;
     if (record(b) && b.conditions !== undefined && !validConditions(b.conditions, value.location as LocationId, value.weather as unknown as Weather)) return false;
     if (!record(b) || (b.customerModel !== undefined && !["purchase-first-v1", "eleven-profiles-v1"].includes(String(b.customerModel))) ||
+        (b.supplyModel !== undefined && (b.supplyModel !== "on-demand-v1" || b.customerModel === undefined)) ||
         (value.inventoryCosts === undefined ? b.inventoryModel !== undefined : b.inventoryModel !== "weighted-packs-v1") ||
         b.location !== value.location || !allowed(b.from) || !value.unlocked.includes(b.from) ||
         value.pendingLocation !== null || b.paid !== true || !integer(b.traffic, 1, 500) ||
@@ -210,7 +211,8 @@ export function decodeSave(raw: string): SaveDocument {
         throw new Error("Unsupported save version. Keep the file as a backup.");
     }
     if ((input.version as number) < 14 && [input.state, ...(Array.isArray(input.history) ? input.history : [])].some(day =>
-        record(day) && day.economy !== undefined)) throw new Error("Save data is damaged: invalid legacy price rules.");
+        record(day) && (day.economy !== undefined || (record(day.business) && day.business.supplyModel !== undefined))))
+        throw new Error("Save data is damaged: invalid legacy price rules.");
     if ((input.version as number) < 13 && [input.state, ...(Array.isArray(input.history) ? input.history : [])].some(day =>
         record(day) && (day.inventoryCosts !== undefined || (record(day.business) && day.business.inventoryModel !== undefined))))
         throw new Error("Save data is damaged: invalid legacy inventory costs.");

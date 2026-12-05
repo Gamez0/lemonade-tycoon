@@ -13,6 +13,7 @@ import { consumeCosts, inventoryValues, paidQuantity, totalCost, withInventoryCo
 
 export interface LocationRating { readonly satisfaction: number; readonly popularity: number }
 export interface BusinessDay {
+    readonly supplyModel?: "on-demand-v1";
     readonly inventoryModel?: "weighted-packs-v1";
     readonly periods?: WeatherPeriods;
     readonly activePeriod?: 0 | 1 | 2;
@@ -171,6 +172,9 @@ function purchaseSupplies(state: State, item: Item, quantity: number, cost: numb
     integer(quantity, 1, 999, "Quantity");
     if (state.stock[item] + quantity > 999) throw new Error("Storage limit is 999 per ingredient.");
     if (cost > state.cash) throw new Error("Not enough cash for these supplies.");
+    return addSupplies(state, item, quantity, cost);
+}
+function addSupplies(state: State, item: Item, quantity: number, cost: number): State {
     return { ...state, cash: state.cash - cost, stock: { ...state.stock, [item]: state.stock[item] + quantity },
         ...(state.inventoryCosts ? { inventoryCosts: { ...state.inventoryCosts,
             values: { ...state.inventoryCosts.values, [item]: state.inventoryCosts.values[item] + cost } } } : {}),
@@ -202,12 +206,14 @@ export function buyOrder(state: State, order: Stock): State {
     return ITEM_KEYS.reduce((next, item) => order[item] === 0 ? next : buy(next, item, order[item]), state);
 }
 
-export function unitCost(recipe: Recipe, freeIce = 0, state?: State): number {
+export function unitCost(recipe: Recipe, freeIce = 0, state?: State, automatic = false): number {
     const free = Math.min(freeIce, recipe.ice * cupsPerPitcher(recipe));
     if (state?.inventoryCosts) {
         const values = state.inventoryCosts.values;
         const price = (item: Item): number => paidQuantity(state, item) > 0
-            ? values[item] / paidQuantity(state, item) : supplyPacks(item, true, pricesFor(state))[0].price / supplyPacks(item, true, pricesFor(state))[0].quantity;
+            ? values[item] / paidQuantity(state, item)
+            : automatic ? pricesFor(state).unitCosts[item]
+            : supplyPacks(item, true, pricesFor(state))[0].price / supplyPacks(item, true, pricesFor(state))[0].quantity;
         return (recipe.lemon * price("lemon") + recipe.sugar * price("sugar") +
             (recipe.ice * cupsPerPitcher(recipe) - free) * price("ice")) / cupsPerPitcher(recipe) + price("cup");
     }
@@ -222,6 +228,34 @@ export function capacity(state: State): number {
         !legacy || recipe.ice === 0 ? Infinity : Math.floor(stock.ice / (recipe.ice * cupsPerPitcher(recipe))));
     const iceCups = legacy || recipe.ice === 0 ? Infinity : Math.floor(stock.ice / recipe.ice);
     return Math.min(stock.cup, iceCups, state.pitcherCups + newPitchers * cupsPerPitcher(recipe));
+}
+function missingSupplies(state: State, pitcher: boolean, serving: boolean): Stock {
+    const { recipe } = state.plan;
+    return {
+        lemon: pitcher ? Math.max(0, recipe.lemon - state.stock.lemon) : 0,
+        sugar: pitcher ? Math.max(0, recipe.sugar - state.stock.sugar) : 0,
+        ice: serving ? Math.max(0, recipe.ice - state.stock.ice) : 0,
+        cup: serving ? Math.max(0, 1 - state.stock.cup) : 0,
+    };
+}
+function supplyCost(state: State, missing: Stock): number {
+    const costs = pricesFor(state).unitCosts;
+    return ITEM_KEYS.reduce((total, item) => total + missing[item] * costs[item], 0);
+}
+function buyMissing(state: State, missing: Stock): State {
+    const costs = pricesFor(state).unitCosts;
+    return ITEM_KEYS.reduce((next, item) => missing[item] > 0
+        ? addSupplies(next, item, missing[item], missing[item] * costs[item]) : next, state);
+}
+export function canServe(state: State): boolean {
+    return state.business?.supplyModel === "on-demand-v1"
+        ? state.cash >= supplyCost(state, missingSupplies(state, state.pitcherCups === 0, true))
+        : capacity(state) > 0;
+}
+export function automaticOpeningCost(state: State): number {
+    const { fees, ice } = openingCosts(state);
+    const stocked = { ...state, stock: { ...state.stock, ice: state.stock.ice + ice } };
+    return fees + supplyCost(stocked, missingSupplies(stocked, state.pitcherCups === 0, true));
 }
 /** Recovered from original 1.1.6 and cross-checked against live TEST days. */
 export function recipeTaste(recipe: Recipe, temperature: number): RecipeTaste {
@@ -306,11 +340,13 @@ function makePitcher(state: State): State {
             freeIceUsed: state.daily.freeIceUsed + freeIceUsed,
             cost: state.daily.cost + consumed.cost } };
 }
-export function openDay(state: State): State {
+export function openDay(state: State, automaticSupplies = false): State {
     phase(state, "preparation");
     // A restored, already-paid opening checkpoint replays the same day without another fee.
     if (state.business) {
-        if (capacity(state) === 0) throw new Error("Buy enough supplies for one pitcher and a cup before opening.");
+        if (!canServe(state)) throw new Error(state.business.supplyModel
+            ? "Not enough cash for the first pitcher and cup."
+            : "Buy enough supplies for one pitcher and a cup before opening.");
         return { ...(state.pitcherCups === 0 ? makePitcher(state) : state), phase: "selling" };
     }
     const id = state.pendingLocation ?? state.location;
@@ -319,15 +355,18 @@ export function openDay(state: State): State {
     const moveFee = id === state.location ? 0 : quote.moveFee;
     const staff = STAFF[state.management.staff], advertising = ADS[state.management.advertising];
     const { fees, ice } = openingCosts(state);
-    if (openingReadiness(state).cups === 0)
+    if (!automaticSupplies && openingReadiness(state).cups === 0)
         throw new Error("Buy enough supplies for one pitcher and a cup before opening.");
     if (state.cash < fees)
         throw new Error("Not enough cash for opening costs. Reduce advertising, dismiss staff or return to the free Neighborhood.");
+    if (automaticSupplies && state.cash < automaticOpeningCost(state))
+        throw new Error("Not enough cash for the first pitcher and cup.");
     const actual = state.weatherForecast ? actualWeather(state.weatherForecast, state.seed) : null;
     let quotas = actual?.actual.map(weather => Math.round(singleWeatherTraffic(state, id, weather) / 3)) as unknown as Three<number> | undefined;
     if (quotas && periodTraffic(quotas) === 0) quotas = [1, 0, 0];
     const periods: WeatherPeriods | undefined = actual && quotas ? { model: "arrival-periods-v1", actual: actual.actual, quotas } : undefined;
     const business: BusinessDay = { customerModel: state.customerProfileModel ?? "purchase-first-v1",
+        ...(automaticSupplies ? { supplyModel: "on-demand-v1" as const } : {}),
         ...(state.inventoryCosts ? { inventoryModel: "weighted-packs-v1" as const } : {}),
         ...(periods ? { periods, activePeriod: weatherPeriod(periods.quotas, 1) }
             : { conditions: locationConditions(state.day, id, state.weather) }), location: id, from: state.location,
@@ -335,10 +374,11 @@ export function openDay(state: State): State {
         budget: location.budget, weights: [...(state.customerProfileModel ? LOCATION_CUSTOMER_WEIGHTS[id] : location.weights)], patienceTicks: location.patience + staff.patience,
         arrivalEvery: Math.max(1, Math.round(location.arrival / advertising.traffic)), serviceTicks: 8 - state.management.upgrades.blender - staff.speed, satisfaction: rating.satisfaction,
         popularity: rating.popularity, rent: quote.rent, moveFee, paid: true };
-    return makePitcher({ ...state, ...(actual ? { seed: actual.seed } : {}), phase: "selling", location: id, pendingLocation: null, business,
+    const opened: State = { ...state, ...(actual ? { seed: actual.seed } : {}), phase: "selling", location: id, pendingLocation: null, business,
         reputation: rating.satisfaction, cash: state.cash - fees, stock: { ...state.stock, ice: state.stock.ice + ice }, freeIce: state.freeIce + ice,
         daily: { ...state.daily, rent: quote.rent, moveFee, wages: pricesFor(state).wages[state.management.staff],
-            advertising: pricesFor(state).advertising[state.management.advertising] } });
+            advertising: pricesFor(state).advertising[state.management.advertising] } };
+    return makePitcher(automaticSupplies ? buyMissing(opened, missingSupplies(opened, true, false)) : opened);
 }
 export function reserveLocation(state: State, id: LocationId | null): State {
     phase(state, "preparation");
@@ -411,8 +451,10 @@ export function drawVisitor(state: State, id: number): { state: State; visitor: 
 export function settleVisitor(state: State, visitor: Visitor, outcome?: "abandoned"): { state: State; event: CustomerEvent } {
     phase(state, "selling");
     const kind: CustomerEvent["kind"] = outcome ?? (visitor.intent !== "buy" ? visitor.intent
-        : capacity(state) === 0 ? "sold-out" : "bought");
+        : canServe(state) ? "bought" : "sold-out");
     const sold = kind === "bought";
+    if (sold && state.business?.supplyModel === "on-demand-v1")
+        state = buyMissing(state, missingSupplies(state, state.pitcherCups === 0, true));
     if (sold && state.pitcherCups === 0) state = makePitcher(state);
     const currentModel = isPurchaseFirst(state);
     const taste = recipeTaste(state.plan.recipe, effectiveWeather(state).temperature);
@@ -451,7 +493,7 @@ export function settleVisitor(state: State, visitor: Visitor, outcome?: "abandon
         phase: finished ? "results" : "selling",
         reputation: satisfactionRating, locationStats, lifetimeRevenue,
         unlocked: finished ? unlockLocations(state.unlocked, state.day, lifetimeRevenue, satisfactionRating) : state.unlocked };
-    return { state: sold && !finished && served.pitcherCups === 0 && capacity(served) > 0 ? makePitcher(served) : served,
+    return { state: sold && !finished && !served.business?.supplyModel && served.pitcherCups === 0 && capacity(served) > 0 ? makePitcher(served) : served,
         event: { id: visitor.id, kind, profile: visitor.profile, satisfaction,
             tasteComplaints: sold && currentModel && satisfaction === 0 ? taste.complaints : [] } };
 }

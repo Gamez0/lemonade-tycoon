@@ -64,8 +64,8 @@ async function readyGame() {
         page.on("requestfailed", request => console.error("WebView request failed:", request.url(), request.failure()));
         try {
             await page.waitForURL(gameUrl, { timeout: 10000 });
-            await expect(page.locator(mode === "portrait" || mode === "landscape" ? "#menu-new" : "#menu-continue"))
-                .toBeEnabled({ timeout: Math.max(1000, deadline - Date.now()) });
+            await expect(page.locator("#app:not([hidden]):not([inert]), #start-menu:not([hidden]) #menu-continue:enabled").first())
+                .toBeVisible({ timeout: Math.max(1000, deadline - Date.now()) });
             return game;
         } catch (error) {
             const replaced = page.isClosed() || !browser.isConnected();
@@ -128,6 +128,11 @@ async function play(verify) {
     }
 }
 
+async function resumeGame(page, tap) {
+    if (await page.locator("#menu-continue").isVisible()) await tap("#menu-continue");
+    await expect(page.locator("#app:not([inert])")).toBeVisible();
+}
+
 async function observeAudio(page, tap, observations) {
     // Observe the real Web Audio context even on the headless emulator.
     await page.evaluate(() => {
@@ -146,7 +151,12 @@ async function observeAudio(page, tap, observations) {
         hidden: document.hidden,
         focused: document.hasFocus(),
     }));
-    await tap("#menu-continue");
+    await resumeGame(page, tap);
+    if (await page.locator('[data-portrait-page="recipe"]').isVisible()) {
+        await tap('[data-portrait-page="recipe"]');
+    } else {
+        await tap('[data-page="recipe"]');
+    }
     await expect.poll(audio).toMatchObject({ state: "running", hidden: false, focused: true });
     observations.audioStarted = await audio();
 
@@ -165,6 +175,29 @@ async function observeAudio(page, tap, observations) {
     observations.audioResumed = await audio();
 }
 
+async function openPortraitConsole(page, tap, group) {
+    const section = page.locator(`[data-portrait-page="${group}"]`);
+    if (await section.isVisible() && await section.getAttribute("aria-pressed") !== "true") {
+        await tap(`[data-portrait-page="${group}"]`);
+    }
+}
+
+async function openResults(page, tap) {
+    if (await page.locator('[data-portrait-page="results"]').isVisible()) {
+        await openPortraitConsole(page, tap, "results");
+    } else {
+        await tap('[data-page="results"]');
+    }
+}
+
+async function finishPortraitSettlement(page, tap) {
+    if (await page.locator("html").evaluate(root => root.classList.contains("portrait-game"))) {
+        await expect(page.locator("#portrait-briefing")).toBeVisible();
+        await tap("#portrait-briefing-done");
+        await openResults(page, tap);
+    }
+}
+
 async function helpLabelHeight(page) {
     return page.locator("#help-open").evaluate(button => {
         const range = document.createRange();
@@ -174,33 +207,20 @@ async function helpLabelHeight(page) {
 }
 
 async function verifyKoreanControls(page, tap) {
+    await openPortraitConsole(page, tap, "recipe");
     await tap("#help-open");
     await page.locator("#language").selectOption("ko");
     await expect(page.locator("html")).toHaveAttribute("lang", "ko");
     await tap("#help-close");
-    await tap('[data-page="supplies"]');
-
-    const add = page.locator('[data-bundle="0"][data-delta="1"]');
-    const remove = page.locator('[data-bundle="0"][data-delta="-1"]');
-    await expect(add).toHaveAccessibleName(/^레몬 \d+개 묶음 추가$/);
-    await expect(remove).toHaveAccessibleName(/^레몬 \d+개 묶음 빼기$/);
-    await expect(remove).toBeDisabled();
-    await tap('[data-bundle="0"][data-delta="1"]');
-    await expect(remove).toBeEnabled();
-    await tap('[data-bundle="0"][data-delta="-1"]');
-    await expect(remove).toBeDisabled();
-    for (const item of ["lemon", "sugar", "ice", "cup"]) {
-        await tap(`[data-supply="${item}"]`);
-        await tap('[data-bundle="0"][data-delta="1"]');
-    }
-    await tap("#buy-order");
-    await expect(page.locator("#order-summary")).toHaveText("주문이 비어 있어요.");
+    await expect(page.locator('[data-page="supplies"]')).toBeHidden();
+    await expect(page.locator('[data-adjust="lemon"][data-direction="1"]')).toHaveAccessibleName("레몬 늘리기");
     await expect(page.locator("#open")).toHaveAccessibleName(/^영업 시작/);
     screenshot("06-korean-large-text");
     await tap("#open");
     await expect(page.locator("#selling"), "Day 2 must enter sales before checking Skip").toBeVisible();
     await expect(page.locator("#skip")).toHaveAccessibleName("바로 정산");
     await tap("#skip");
+    await finishPortraitSettlement(page, tap);
     await expect(page.locator("#result-intro")).toContainText("2일차");
     screenshot("07-korean-large-text-report");
 }
@@ -247,6 +267,10 @@ async function inspectSupport() {
             }).toBe(landscape);
             observations.viewport = await readViewport(page);
             screenshot("01-launch");
+            if (!await page.locator("#menu-new").isVisible()) {
+                await openPortraitConsole(page, tap, "recipe");
+                await tap("#main-menu");
+            }
             await tap("#menu-new");
             await expect(page.locator("#menu-name")).toBeFocused();
             const keyboardShown = () => /(?:mInputShown|mImeWindowVis)=true|mImeWindowVis=3/.test(
@@ -259,6 +283,7 @@ async function inspectSupport() {
             adb("shell", "input", "keyevent", "4");
             observations.keyboard.shownAfterBack = keyboardShown();
             observations.keyboard.formAfterBack = await page.locator("#menu-create").isVisible().catch(() => false);
+            await tap("#menu-replace-label");
             await tap("#menu-create button[type=submit]");
             await expect(page.locator("#day")).toHaveText("01");
             const before = (await readViewport(page)).scroll;
@@ -268,32 +293,18 @@ async function inspectSupport() {
             try {
                 for (let day = 1; day <= 3; day++) {
                     await expect(page.locator("#day")).toHaveText(String(day).padStart(2, "0"));
-                    await tap('[data-page="supplies"]');
-                    const items = day === 1 ? ["lemon", "sugar", "ice", "cup"] : ["lemon", "ice"];
-                    for (const item of items) {
-                        const supply = `[data-supply="${item}"]`;
-                        await tap(supply);
-                        await expect(page.locator(supply)).toHaveAttribute("aria-pressed", "true");
-                        await tap('[data-bundle="0"][data-delta="1"]');
-                        await expect(page.locator("#bundle-count-0"), `${item} bundle quantity on day ${day}`).toHaveText("1");
-                    }
-                    const text = selector => page.locator(selector).textContent({ timeout: 3000 });
-                    observations.order = { day, pending: await text("#order-summary") };
-                    await tap("#buy-order");
-                    observations.order.afterBuy = await text("#message");
-                    observations.order.capacity = await text("#capacity");
-                    observations.order.pendingAfterBuy = await text("#order-summary");
-                    observations.order.scale = (await readViewport(page)).scale;
-                    await expect(page.locator("#order-summary"), `Buy supplies on day ${day}`).toHaveText("Your order is empty.");
-                    await expect(page.locator("#capacity")).not.toHaveText("0 cups");
+                    await openPortraitConsole(page, tap, "recipe");
+                    await expect(page.locator('[data-page="supplies"]')).toBeHidden();
                     await tap("#open");
-                    observations.order.afterOpen = await text("#message");
+                    observations.openingMessage = await page.locator("#message").textContent({ timeout: 3000 });
                     await expect(page.locator("#selling")).toBeVisible();
                     await tap("#skip");
+                    await finishPortraitSettlement(page, tap);
                     await expect(page.locator("#result-intro")).toContainText(`Day ${day} ·`);
                     observations.daysCompleted.push(day);
                     screenshot(`report-day-${day}`);
-                    await tap('[data-page="recipe"]');
+                    if (await page.locator('[data-portrait-page="recipe"]').isVisible()) await openPortraitConsole(page, tap, "recipe");
+                    else await tap('[data-page="recipe"]');
                 }
                 await expect(page.locator("#day")).toHaveText("04");
                 await expect.poll(async () => {
@@ -325,10 +336,10 @@ async function inspectSupport() {
 
         stopGame();
         await play(async (page, tap) => {
-            await tap("#menu-continue");
+            await resumeGame(page, tap);
             await verifyBusiness(page, savedDayFour);
             assert.deepEqual(JSON.parse(await saveOnDevice(page)), savedDayFour);
-            await tap('[data-page="results"]');
+            await openResults(page, tap);
             await expect(page.locator("#result-intro")).toContainText("Day 3 ·");
             observations.restoredAfterForceStop = { day: 4, reportDay: 3 };
             screenshot("day-four-restored-report");
@@ -367,38 +378,12 @@ function pickerNodes() {
     return adb("shell", "cat", "/sdcard/lemonade-picker.xml").match(/<node [^>]+>/g) || [];
 }
 
-function tapPickerNode(node) {
-    const bounds = node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/);
-    assert(bounds, node);
-    const [, x1, y1, x2, y2] = bounds.map(Number);
-    adb("shell", "input", "tap", String(Math.floor((x1 + x2) / 2)), String(Math.floor((y1 + y2) / 2)));
-}
-
-async function pickerElement(matches) {
-    let node;
-    await expect.poll(() => {
-        node = pickerNodes().find(matches);
-        return Boolean(node);
-    }).toBe(true);
-    return node;
-}
-
-async function pickDownload(name) {
-    const nodes = pickerNodes();
-    const file = node => node.includes(`text="${name}"`);
-    if (!nodes.some(file)) {
-        tapPickerNode(await pickerElement(node => node.includes('content-desc="Show roots"')));
-        tapPickerNode(await pickerElement(node => node.includes('text="Downloads"')));
-    }
-    tapPickerNode(await pickerElement(file));
-}
-
 async function lifecycle() {
     const completed = [];
     let opening;
     let settled;
     const restore = async (page, tap, raw) => {
-        await tap("#menu-continue");
+        await resumeGame(page, tap);
         const document = JSON.parse(raw);
         await verifyBusiness(page, document);
         assert.deepEqual(JSON.parse(await saveOnDevice(page)), document);
@@ -406,7 +391,8 @@ async function lifecycle() {
     try {
         assert.match(adb("shell", "dumpsys", "package", app), /versionCode=1\b/);
         await play(async (page, tap) => {
-            await tap("#menu-continue");
+            await resumeGame(page, tap);
+            await openPortraitConsole(page, tap, "recipe");
             await tap('[data-page="supplies"]');
             for (const item of ["lemon", "sugar", "ice", "cup"]) {
                 await tap(`[data-supply="${item}"]`);
@@ -437,6 +423,7 @@ async function lifecycle() {
             await tap("#open");
             await expect(page.locator("#selling")).toBeVisible();
             await tap("#skip");
+            await finishPortraitSettlement(page, tap);
             await expect(page.locator("#result-intro")).toContainText("Day 1");
             settled = await saveOnDevice(page);
             assert.equal(JSON.parse(settled).history.length, 1);
@@ -450,66 +437,26 @@ async function lifecycle() {
         assert.match(adb("shell", "dumpsys", "package", app), /versionCode=2\b/);
         await play(async (page, tap) => {
             await restore(page, tap, settled);
-            await tap('[data-page="results"]');
+            await openResults(page, tap);
             await expect(page.locator("#result-intro")).toContainText("Day 1");
             completed.push("upgrade from versionCode 1 to 2 preserves the business");
-            await tap('[data-page="supplies"]');
-            for (const item of ["lemon", "ice"]) {
-                await tap(`[data-supply="${item}"]`);
-                await tap('[data-bundle="0"][data-delta="1"]');
-            }
-            await tap("#buy-order");
+            await expect(page.locator('[data-page="supplies"]')).toBeHidden();
             await tap("#open");
             await expect(page.locator("#selling")).toBeVisible();
             await tap("#skip");
+            await finishPortraitSettlement(page, tap);
             await expect(page.locator("#result-intro")).toContainText("Day 2");
             settled = await saveOnDevice(page);
             assert.equal(JSON.parse(settled).history.length, 2);
         });
         stopGame();
-        const exportName = "lemonade-tycoon-day-3.json";
-        const download = `/sdcard/Download/${exportName}`;
-        const fixture = require("./fixtures/alpha24-v13-economy.json").cases[0].document;
-        fs.writeFileSync(`${evidence}/legacy-v13.json`, JSON.stringify(fixture));
-        fs.writeFileSync(`${evidence}/damaged.json`, "{");
-        adb("push", `${evidence}/legacy-v13.json`, "/sdcard/Download/legacy-v13.json");
-        adb("push", `${evidence}/damaged.json`, "/sdcard/Download/damaged.json");
-
         await play(async (page, tap) => {
             await restore(page, tap, settled);
-            await tap('[data-page="results"]');
+            await openResults(page, tap);
             await expect(page.locator("#result-intro")).toContainText("Day 2");
             completed.push("immediate force stop after settlement restores next day and the ledger");
-            await tap("#export-save");
-            tapPickerNode(await pickerElement(node => /text="save"/i.test(node)));
-            await expect(page.locator("#save-status")).toHaveText("Save exported");
-            assert.deepEqual(JSON.parse(adb("shell", "cat", download)), JSON.parse(settled));
-            completed.push("native JSON export contains the saved state and ledger");
-            screenshot("backup-exported");
-
-            await tap("#import-save");
-            await pickDownload("damaged.json");
-            await expect(page.locator("#save-status")).toHaveText("Save file is not valid JSON.");
-            assert.deepEqual(JSON.parse(await saveOnDevice(page)), JSON.parse(settled));
-            completed.push("damaged import leaves the live save unchanged");
-
-            await tap("#import-save");
-            await pickDownload("legacy-v13.json");
-            await expect(page.locator("#save-status")).toContainText("Imported save");
-            const migrated = JSON.parse(await saveOnDevice(page));
-            assert.equal(migrated.version, 14);
-            assert.equal(migrated.state.day, fixture.state.day);
-            assert.equal(migrated.state.cash, fixture.state.cash);
-            assert.deepEqual(migrated.state.stock, fixture.state.stock);
-            await verifyBusiness(page, migrated);
-            completed.push("native legacy import migrates schema 13 to 14");
-
-            await tap("#import-save");
-            await pickDownload(exportName);
-            await expect(page.locator("#save-status")).toContainText("Imported save");
-            await verifyBusiness(page, JSON.parse(settled));
-            assert.deepEqual(JSON.parse(await saveOnDevice(page)), JSON.parse(settled));
-            completed.push("native JSON round trip restores the exported business");
+            await expect(page.locator("#export-save")).toBeHidden();
+            await expect(page.locator("#import-save")).toBeHidden();
 
             await page.evaluate(({ key, backup, raw }) => {
                 window.androidSave.setItem(backup, raw);
@@ -554,13 +501,7 @@ async function main() {
             await observeAudio(page, tap, observations);
             await expect(page.locator("#day")).toHaveText("01");
             await expect(page.locator("canvas")).toBeVisible();
-            await tap('[data-page="supplies"]');
-            for (const item of ["lemon", "sugar", "ice", "cup"]) {
-                await tap(`[data-supply="${item}"]`);
-                await tap('[data-bundle="0"][data-delta="1"]');
-            }
-            await tap("#buy-order");
-            await expect(page.locator("#inventory-lemon")).toHaveText("40");
+            await expect(page.locator('[data-page="supplies"]')).toBeHidden();
             screenshot("01-preparation");
             await tap("#open");
             await expect(page.locator("#selling")).toBeVisible();
@@ -587,13 +528,15 @@ async function main() {
             }));
             screenshot("02-selling");
             await tap("#skip");
+            await finishPortraitSettlement(page, tap);
             await expect(page.locator("#results")).toBeVisible();
             await expect(page.locator("#result-intro")).toContainText("Day 1");
             const values = page.locator("#result-values dd");
             await expect(values.first()).not.toHaveText("0");
             report = await values.allTextContents();
             screenshot("03-report");
-            await tap('[data-page="recipe"]');
+            if (await page.locator('[data-portrait-page="recipe"]').isVisible()) await openPortraitConsole(page, tap, "recipe");
+            else await tap('[data-page="recipe"]');
             await expect(page.locator("#day")).toHaveText("02");
             cash = await page.locator("#cash").textContent();
             observations.defaultTextHeight = await helpLabelHeight(page);
@@ -604,19 +547,18 @@ async function main() {
         adb("shell", "am", "force-stop", app);
         assert.throws(() => adb("shell", "pidof", app), "App process survived force-stop");
         await play(async (page, tap) => {
-            await tap("#menu-continue");
+            await resumeGame(page, tap);
             await expect(page.locator("#day")).toHaveText("02");
             await expect(page.locator("#cash")).toHaveText(cash);
-            await tap('[data-page="results"]');
+            await openResults(page, tap);
             await expect(page.locator("#result-intro")).toContainText("Day 1");
             await expect(page.locator("#result-values dd")).toHaveText(report);
             screenshot("05-restored-report");
             observations.enlargedTextHeight = await helpLabelHeight(page);
             assert(observations.enlargedTextHeight > observations.defaultTextHeight,
                 "Android font scaling did not enlarge the visible Help label");
-            await tap('[data-page="supplies"]');
-            await expect(page.locator('[data-bundle="0"][data-delta="1"]'))
-                .toHaveAccessibleName(/^Add bundle of \d+ Lemon units$/);
+            await openPortraitConsole(page, tap, "recipe");
+            await expect(page.locator('[data-page="supplies"]')).toBeHidden();
             await verifyKoreanControls(page, tap);
         });
         console.log("Offline touch flow passed: sale, restore, and bilingual controls at 130% system text.");
