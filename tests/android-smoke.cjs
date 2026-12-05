@@ -303,8 +303,8 @@ async function inspectSupport() {
                     await expect(page.locator("#result-intro")).toContainText(`Day ${day} ·`);
                     observations.daysCompleted.push(day);
                     screenshot(`report-day-${day}`);
-                    await openPortraitConsole(page, tap, "recipe");
-                    await tap('[data-page="recipe"]');
+                    if (await page.locator('[data-portrait-page="recipe"]').isVisible()) await openPortraitConsole(page, tap, "recipe");
+                    else await tap('[data-page="recipe"]');
                 }
                 await expect(page.locator("#day")).toHaveText("04");
                 await expect.poll(async () => {
@@ -601,8 +601,8 @@ async function main() {
             await expect(values.first()).not.toHaveText("0");
             report = await values.allTextContents();
             screenshot("03-report");
-            await openPortraitConsole(page, tap, "recipe");
-            await tap('[data-page="recipe"]');
+            if (await page.locator('[data-portrait-page="recipe"]').isVisible()) await openPortraitConsole(page, tap, "recipe");
+            else await tap('[data-page="recipe"]');
             await expect(page.locator("#day")).toHaveText("02");
             cash = await page.locator("#cash").textContent();
             observations.defaultTextHeight = await helpLabelHeight(page);

@@ -29,6 +29,8 @@ for (const viewport of [{ width: 320, height: 520 }, { width: 390, height: 760 }
         )).toBe(true);
         await preparation.tap();
         await expect(preparation).toHaveAttribute('aria-pressed', 'true');
+        await expect(preparation).toHaveAccessibleName('Recipe');
+        await expect(page.locator('[data-page="recipe"]')).toBeHidden();
         await expect(page.locator('[data-page="staff"]')).toBeHidden();
         await expect(page.locator('#recipe-page #price')).toBeVisible();
         await expect(page.locator('[data-page="marketing"]')).toBeHidden();

@@ -27,7 +27,7 @@ export const markup = `
 <main class="layout">
  <section class="management-column" aria-label="Business controls">
   <nav class="portrait-navigation" aria-label="Business screens">
-   <button type="button" data-portrait-page="recipe" aria-controls="portrait-console" aria-pressed="false">Preparation</button>
+   <button type="button" data-portrait-page="recipe" aria-controls="portrait-console" aria-pressed="false">Recipe</button>
    <button type="button" data-portrait-page="upgrades" aria-controls="portrait-console" aria-pressed="false">Upgrades</button>
    <button type="button" data-portrait-page="results" aria-controls="portrait-console" aria-pressed="false">Records</button>
   </nav>
