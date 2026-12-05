@@ -17,6 +17,11 @@
 Android 자산 빌드, 타입 검사, 브라우저 세로 화면 테스트 4건을 통과했다.
 Android WebView 실기기 검증은 남아 있다.
 
+모바일 장소 탭은 ‘여기 선택’ 버튼으로 개점 장소를 정한다.
+선택하면 준비 중인 맵과 가판대가 바뀌고 새로고침해도 선택이 유지된다.
+이동비와 임대료는 영업 시작 시 청구된다. 타입 검사, Android 자산 빌드,
+장소 선택·복귀·청구에 대한 브라우저 테스트를 통과했다.
+
 ## Android bilingual controls and system text — 2026-12-05 KST
 
 [PR #340](https://github.com/Gamez0/lemonade-tycoon/pull/340) covers English

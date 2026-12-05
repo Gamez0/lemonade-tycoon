@@ -25,6 +25,7 @@ export const KOREAN: Readonly<Record<string, string>> = {
     "Mix lemons and sugar once per pitcher.": "피처를 만들 때 레몬과 설탕을 섞어요.", "Add ice to each sold cup.": "판매하는 잔마다 얼음을 넣어요.",
     "Set your price for a cup of lemonade.": "레모네이드 한 잔의 가격을 정하세요.", "Charge too much and customers will walk away.": "너무 비싸면 손님이 떠나요.", "Price per cup": "한 잔 가격", "Selling price ($)": "판매 가격 ($)",
     "Compare your selling price with the ingredient cost below.": "아래 재료 원가와 판매 가격을 비교하세요.", "Choose your supplies, then BUY to confirm.": "재료를 고른 뒤 구매를 눌러 확정하세요.", "Leftovers stay in stock for tomorrow.": "남은 재료는 다음 날로 이어져요.",
+    "Choose this location": "여기 선택", "Selected": "선택됨",
     "Your order is empty.": "주문이 비어 있어요.", "BUY": "구매", "CANCEL": "취소", "CANCEL RESERVATION": "예약 취소", "CONFIRM LOCATION": "장소 확정", "CANCEL ORDER": "주문 취소", "BUY ORDER": "주문 구매",
     "Estimated cost / cup": "한 잔 예상 원가", "Start day": "영업 시작", "START DAY": "영업 시작", "SKIP": "바로 정산", "Next day": "다음 날", "NEXT DAY": "다음 날", "Return to menu": "메뉴로",
     "Main menu": "메인 메뉴", "Help / Sound": "도움말 / 소리", "Help / Settings": "도움말 / 설정", "New business": "새 회사", "Confirm new business": "새 회사 확인", "Export save": "내보내기", "Import save": "가져오기", "Legacy game": "이전 버전",

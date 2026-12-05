@@ -172,6 +172,7 @@ function arrangePortrait(): void {
     }
 }
 if (portraitEnabled) {
+    element("cancel-rent").hidden = true;
     element("export-save").hidden = true;
     element("import-save").hidden = true;
     arrangePortrait();
@@ -310,8 +311,12 @@ function applyStreet(events: CustomerEvent[]): void {
         persist();
     }
 }
+function displayedLocation(): LocationId {
+    return portraitEnabled && state.phase === "preparation" ? state.pendingLocation ?? state.location : state.location;
+}
 const scene = new StreetScene({
     state: () => state,
+    location: displayedLocation,
     street: () => street,
     paused: () => menuOpen || importing || closing,
     tick: () => {
@@ -763,6 +768,7 @@ function openingBill(): number {
 function renderRent(): void {
     const location = LOCATIONS[selectedLocation], rating = state.locationStats[selectedLocation];
     const selectedIndex = LOCATION_IDS.indexOf(selectedLocation);
+    const target = state.pendingLocation ?? state.location;
     const firstVisible = Math.max(0, Math.min(LOCATION_IDS.length - 3, selectedIndex - 1));
     for (const id of LOCATION_IDS) {
         const button = document.querySelector<HTMLButtonElement>(`button[data-location="${id}"]`)!;
@@ -770,7 +776,8 @@ function renderRent(): void {
         button.hidden = index < firstVisible || index >= firstVisible + 3;
         button.setAttribute("aria-pressed", String(id === selectedLocation));
         button.disabled = state.phase !== "preparation";
-        text(`location-state-${id}`, !state.unlocked.includes(id) ? "Locked" : state.pendingLocation === id ? "Reserved"
+        text(`location-state-${id}`, !state.unlocked.includes(id) ? "Locked" : portraitEnabled ? id === target ? "Selected" : "Available"
+            : state.pendingLocation === id ? "Reserved"
             : state.location === id ? "Current" : "Available");
         const image = element<HTMLImageElement>(`thumbnail-${id}`);
         const preview = !image.getAttribute("src") ? scene.thumbnail(id) : null;
@@ -807,11 +814,12 @@ function renderRent(): void {
     const locked = !state.unlocked.includes(selectedLocation);
     text("rent-unlock", locked ? `Unlock: ${location.days} completed days, ${money(location.revenue)} sales, ${Math.round(location.satisfaction * 100)}% rating where you sell. Now: ${history.length} days / ${money(state.lifetimeRevenue)}.`
         : "Unlocked permanently. Charges apply only when you start the day.");
-    const target = state.pendingLocation ?? state.location;
     const openingCost = openingBill();
     text("rent-reservation", state.business ? "Today's location is already paid. Replay incurs no extra fees."
-        : `${state.pendingLocation ? "Reserved" : "Next opening"}: ${LOCATIONS[target].name} · ${money(openingCost)} due at Start day.`);
-    element<HTMLButtonElement>("confirm-rent").disabled = locked || Boolean(state.business) || state.phase !== "preparation";
+        : `${!portraitEnabled && state.pendingLocation ? "Reserved" : "Next opening"}: ${LOCATIONS[target].name} · ${money(openingCost)} due at Start day.`);
+    if (portraitEnabled) text("confirm-rent", selectedLocation === target ? "Selected" : "Choose this location");
+    element<HTMLButtonElement>("confirm-rent").disabled = locked || Boolean(state.business) || state.phase !== "preparation"
+        || (portraitEnabled && selectedLocation === target);
     element<HTMLButtonElement>("cancel-rent").disabled = state.pendingLocation === null || Boolean(state.business) || state.phase !== "preparation";
 }
 function render(): void {
@@ -907,14 +915,15 @@ function render(): void {
             ? "A new lemonade stand opens on Willow Lane!"
             : `${newsForDay(state.day).headline} ${expectedTraffic(state)} visitors expected at ${LOCATIONS[state.pendingLocation ?? state.location].street}.`,
     );
-    const rating = state.locationStats[state.location];
+    const mapLocation = displayedLocation();
+    const rating = state.locationStats[mapLocation];
     text("reputation", `${Math.round(rating.popularity * 100)}%`);
     element<HTMLMeterElement>("reputation-meter").value = Math.round(rating.popularity * 100);
-    text("location-name", LOCATIONS[state.location].name);
-    text("location-description", LOCATIONS[state.location].description);
-    text("location-rent", `Rent: ${pricesFor(state).locations[state.location].rent === 0 ? "FREE" : money(pricesFor(state).locations[state.location].rent) + " / day"}`);
-    document.querySelector(".world-column")!.setAttribute("aria-label", LOCATIONS[state.location].street + " stand");
-    app.dataset.location = state.location;
+    text("location-name", LOCATIONS[mapLocation].name);
+    text("location-description", LOCATIONS[mapLocation].description);
+    text("location-rent", `Rent: ${pricesFor(state).locations[mapLocation].rent === 0 ? "FREE" : money(pricesFor(state).locations[mapLocation].rent) + " / day"}`);
+    document.querySelector(".world-column")!.setAttribute("aria-label", LOCATIONS[mapLocation].street + " stand");
+    app.dataset.location = mapLocation;
     element("preparation").hidden = !prep || currentPage === "results";
     for (const page of ["recipe", "marketing", "supplies", "rent", "upgrades", "staff"]) element(`${page}-page`).hidden = page !== currentPage;
     element("selling").hidden = !selling;
@@ -1032,7 +1041,7 @@ function render(): void {
     );
     text("world-status", prep ? readiness.cups === 0 ? "Supplies needed" : "Ready to open"
         : selling ? `Open · ${street?.waiting.length ?? 0} waiting` : "Closed for today");
-    text("progress-text", prep ? LOCATIONS[state.location].street : `${state.daily.visitors} / ${dayTraffic(state)} visitors`);
+    text("progress-text", prep ? LOCATIONS[mapLocation].street : `${state.daily.visitors} / ${dayTraffic(state)} visitors`);
     element<HTMLProgressElement>("day-progress").value = state.daily.visitors / dayTraffic(state);
     text("setting-location", LOCATIONS[state.location].name);
     text("setting-rent", `${money(state.daily.rent)} / ${money(state.daily.moveFee)}`);
@@ -1048,7 +1057,7 @@ function render(): void {
     const due = openingBill();
     text("management-bill", `Opening bill ${money(due)} | Wages ${money(pricesFor(state).wages[state.management.staff])} | Ads ${money(pricesFor(state).advertising[state.management.advertising])}`);
     const bankrupt = !automatic && isBankrupt(state);
-    element("business-warning").hidden = !prep || (!bankrupt && state.cash >= due && !state.pendingLocation);
+    element("business-warning").hidden = !prep || (!bankrupt && state.cash >= due && (portraitEnabled || !state.pendingLocation));
     text("business-warning", bankrupt && portraitEnabled ? "Not enough cash or stock to open. Confirm New business to restart."
         : bankrupt ? (state.business
         ? "Not enough cash or stock to resume today's paid recipe. Export your save or confirm New business to restart."

@@ -137,3 +137,48 @@ test('mobile shows recovery instead of starting over when the save is damaged', 
     await expect(page.locator('#app')).toHaveAttribute('inert', '');
     expect(await page.evaluate(() => localStorage.getItem('lemonade-tycoon.reboot.save'))).toBe('{damaged');
 });
+
+test('mobile switches the map when choosing an unlocked location and charges at opening', async ({ page }) => {
+    const { campaign, stock } = require('../helpers/business.cjs');
+    const { encodeSave } = require('../../.test-build/simulation/save.js');
+    const campaignSave = campaign();
+    const state = stock(campaignSave.state);
+    const key = 'lemonade-tycoon.reboot.save';
+    await page.addInitScript(({ key, raw }) => {
+        if (!localStorage.getItem(key)) localStorage.setItem(key, raw);
+    }, { key, raw: encodeSave(state, campaignSave.history) });
+    await page.setViewportSize({ width: 390, height: 760 });
+    await page.goto('/?layout=portrait');
+
+    const openRent = async () => {
+        await page.locator('[data-portrait-page="upgrades"]').tap();
+        await page.locator('[data-page="rent"]').tap();
+    };
+    const saved = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)).state, key);
+    const map = page.locator('canvas');
+    const choose = page.locator('#confirm-rent');
+    await openRent();
+    await expect(page.locator('#cancel-rent')).toBeHidden();
+    await page.locator('[data-location="park"]').tap();
+    await expect(map).not.toHaveAttribute('aria-label', /Park Walk/);
+    await expect(choose).toHaveAccessibleName('Choose this location');
+    await choose.tap();
+    await expect(map).toHaveAttribute('aria-label', /Park Walk/);
+    await expect(choose).toBeDisabled();
+    expect(await saved()).toMatchObject({ pendingLocation: 'park', cash: state.cash });
+
+    await page.reload();
+    await expect(map).toHaveAttribute('aria-label', /Park Walk/);
+    await openRent();
+    await page.locator('[data-location="neighborhood"]').tap();
+    await choose.tap();
+    await expect(map).not.toHaveAttribute('aria-label', /Park Walk/);
+    expect(await saved()).toMatchObject({ pendingLocation: null, cash: state.cash });
+
+    await page.locator('[data-location="park"]').tap();
+    await choose.tap();
+    await page.locator('#open').tap();
+    await expect(page.locator('#selling')).toBeVisible();
+    await expect(map).toHaveAttribute('aria-label', /Park Walk/);
+    expect(await saved()).toMatchObject({ location: 'park', daily: { rent: 200, moveFee: 100 } });
+});
