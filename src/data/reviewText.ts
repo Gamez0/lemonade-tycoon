@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 export const THREE_STAR_REVIEW = ["The lemonade was perfect!", "I loved the lemonade!", "The lemonade was great!"];
 
 export const TWO_STAR_REVIEW = ["The lemonade was okay.", "The lemonade was fine."];

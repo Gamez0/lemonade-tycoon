@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 export default class WeatherForecast extends Phaser.Events.EventEmitter {
     private _temperatureByTime: TemperatureByTime;
     private _morning: Atmosphere;

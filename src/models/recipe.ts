@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 import { PITCHER_PER_ICE } from "../constants";
 import { getReviewsByStar } from "../data/reviewText";
 import WeatherForecast from "../types/weather-forecast";

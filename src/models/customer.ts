@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 export class Customer extends Phaser.Events.EventEmitter {
     private _characterIndex: number;
     private _patience: number; // TODO: 얼마나 기다려주는지 확인하고 범위를 정해야 할듯.

@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 import { LOCATIONS_DATA } from "../data/locations";
 
 export class RentedLocation extends Phaser.Events.EventEmitter {

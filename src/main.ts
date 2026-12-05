@@ -4,7 +4,7 @@ import { MainMenu as MainGame } from "./scenes/MainMenu";
 import { Preloader } from "./scenes/Preloader";
 import { DayScene } from "./scenes/day-scene";
 
-import { Game, Types } from "phaser";
+import Phaser, { Game, Types } from "phaser";
 
 import WebFont from "webfontloader";
 

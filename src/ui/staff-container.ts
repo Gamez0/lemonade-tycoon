@@ -1,3 +1,4 @@
+import Phaser from "phaser";
 import { DescriptionText } from "./description-text";
 import { TitleText } from "./title-text";
 
