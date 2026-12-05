@@ -3,10 +3,10 @@ import { defineConfig } from "vite";
 export default defineConfig({
     base: "./",
     build: {
-        rollupOptions: {
+        rolldownOptions: {
             output: {
-                manualChunks: {
-                    phaser: ["phaser"],
+                codeSplitting: {
+                    groups: [{ name: "phaser", test: /node_modules[\\/]phaser[\\/]/ }],
                 },
             },
         },

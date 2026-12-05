@@ -129,6 +129,8 @@ let saveQueue = Promise.resolve();
 let savedSnapshot: string | null = null;
 const app = document.querySelector<HTMLDivElement>("#app")!;
 app.innerHTML = markup;
+const helpDialog = element<HTMLDialogElement>("help-dialog");
+app.after(helpDialog);
 if (desktopSave) fitDesktopMap(app);
 desktopSave?.onFlush(async (request = true) => {
     closing = request;
@@ -959,6 +961,7 @@ function render(): void {
     if (ended) text("goal", "30-day challenge complete.");
     scene.refresh();
     localize(app);
+    localize(helpDialog);
     element<HTMLSelectElement>("language").value = locale();
     if (menuOpen) menu.render();
 }
@@ -1005,10 +1008,11 @@ function renderDisplay(settings: DisplaySettings): void {
 }
 element("display-settings").hidden = !desktopApp;
 if (desktopApp) text("help-open", "Help / Settings");
-element("help-open").addEventListener("click", () => {
-    element<HTMLDialogElement>("help-dialog").showModal();
+function openHelp(): void {
+    helpDialog.showModal();
     if (desktopApp) void desktopApp.display().then(renderDisplay).catch(() => text("display-status", "Display settings unavailable."));
-});
+}
+element("help-open").addEventListener("click", openHelp);
 element("display-mode").addEventListener("change", () => {
     element<HTMLSelectElement>("display-size").disabled = element<HTMLSelectElement>("display-mode").value === "fullscreen";
 });
@@ -1033,7 +1037,7 @@ element("export-diagnostics").addEventListener("click", async () => {
     const link = document.createElement("a"); link.href = url; link.download = "willow-lane-diagnostics.json"; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 });
-element("help-close").addEventListener("click", () => element<HTMLDialogElement>("help-dialog").close());
+element("help-close").addEventListener("click", () => helpDialog.close());
 for (const id of ["music-volume", "effects-volume", "mute-audio"]) {
     const input = element<HTMLInputElement>(id);
     if (id === "mute-audio") input.checked = audio.settings.muted;
@@ -1097,8 +1101,8 @@ const menu = new StartMenu({
         pendingCompany = operation.catch(() => {});
         return operation;
     },
-    help: () => element("help-open").click(),
-    options: () => { element("help-open").click(); element("display-settings").scrollIntoView({ block: "start" }); },
+    help: openHelp,
+    options: () => { openHelp(); element("display-settings").scrollIntoView({ block: "start" }); },
     quit: () => { if (desktopApp) void desktopApp.quit(); else window.close(); },
     retry: () => {
         if (closing || importing) return Promise.reject(Error("Wait for the current save to finish."));
