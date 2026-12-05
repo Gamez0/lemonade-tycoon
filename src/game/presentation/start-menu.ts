@@ -8,6 +8,7 @@ import "./start-menu.css";
 
 type NewCompany = Company & { mode?: "career" | "challenge" };
 interface Hooks {
+    singleSave?: boolean;
     companies: () => readonly (Company | null)[];
     active: () => number;
     blocked: () => boolean;
@@ -50,6 +51,7 @@ export class StartMenu {
     }
     constructor(private hooks: Hooks) {
         this.root.id = "start-menu";
+        this.root.classList.toggle("single-save-menu", Boolean(hooks.singleSave));
         this.root.setAttribute("aria-label", "Main menu");
         this.root.innerHTML = `<div class="start-frame">
           <h1 class="menu-logo" style="${rect(24, 12, 286, 84)}">${icon("lemon")}<small>WILLOW LANE</small><strong>LEMONADE</strong><b>TYCOON</b></h1>
@@ -63,7 +65,7 @@ export class StartMenu {
           ${button("menu-new", "New career", icon("owner"), 28, 386, 170, 40)}
           ${button("menu-challenge", "30-day challenge", icon("clock"), 206, 386, 170, 40)}
           ${button("menu-continue", "LOAD GAME", disk, 392, 334, 218, 44)}
-          <div class="company-list" aria-label="Saved companies" style="${rect(28, 160, 348, 214)}">${Array.from({ length: 8 }, (_, i) =>
+          <div class="company-list" aria-label="Saved companies" style="${rect(28, 160, 348, 214)}">${Array.from({ length: hooks.singleSave ? 0 : 8 }, (_, i) =>
             `<button data-company="${i}" aria-pressed="false">Empty company</button>`).join("")}</div>
           <div id="menu-company-info" class="menu-summary" style="${rect(392, 160, 218, 162)}"></div>
           <p id="menu-status" role="status" style="${rect(28, 446, 584, 28)}">Reading saved companies&#8230;</p>
@@ -90,11 +92,15 @@ export class StartMenu {
             else void this.transfer(null);
         };
         const start = (mode: "career" | "challenge") => {
-            const empty = hooks.companies().findIndex(c => !c);
-            if (hooks.companies()[this.selected] && empty >= 0) this.selected = empty;
+            if (hooks.singleSave) {
+                this.selected = hooks.active();
+            } else {
+                const empty = hooks.companies().findIndex(c => !c);
+                if (hooks.companies()[this.selected] && empty >= 0) this.selected = empty;
+            }
             this.creating = true;
             this.creatingMode = mode;
-            this.el<HTMLInputElement>("menu-name").value = tr(`Company ${this.selected + 1}`);
+            this.el<HTMLInputElement>("menu-name").value = tr(`Company ${hooks.singleSave ? 1 : this.selected + 1}`);
             this.el<HTMLInputElement>("menu-replace").checked = false;
             this.render(); this.el("menu-name").focus();
         };
@@ -116,7 +122,8 @@ export class StartMenu {
         this.el<HTMLFormElement>("menu-create").onsubmit = event => {
             event.preventDefault();
             if (hooks.companies()[this.selected] && !this.el<HTMLInputElement>("menu-replace").checked) {
-                this.error = "Confirm replacement, or select an empty company."; this.render(); return;
+                this.error = hooks.singleSave ? "Confirm replacement to start a new game." : "Confirm replacement, or select an empty company.";
+                this.render(); return;
             }
             void this.transfer({ name: this.el<HTMLInputElement>("menu-name").value.trim(), raw: "", mode: this.creatingMode });
         };
@@ -127,7 +134,13 @@ export class StartMenu {
         };
         const resize = () => { this.root.querySelector<HTMLElement>(".start-frame")!.style.transform =
             `translate(-50%, -50%) scale(${Math.min(innerWidth / 640, innerHeight / 480)})`; };
-        window.addEventListener("resize", resize); resize();
+        if (hooks.singleSave) {
+            this.root.querySelectorAll(".start-frame > [style]").forEach(el => el.removeAttribute("style"));
+            this.el("menu-replace-label").lastChild!.textContent = " Replace my current save";
+            this.el("menu-create").querySelector("p")!.textContent = "Starting a new game replaces your current progress.";
+        } else {
+            window.addEventListener("resize", resize); resize();
+        }
         this.render();
     }
     private el<T extends HTMLElement = HTMLElement>(id: string): T { return this.root.querySelector<T>(`#${id}`)!; }
@@ -170,7 +183,10 @@ export class StartMenu {
         this.el<HTMLFieldSetElement>("menu-create").querySelectorAll<HTMLButtonElement | HTMLInputElement>("input,button")
             .forEach(control => { control.disabled = this.busy; });
         this.el("menu-replace-label").hidden = !chosen;
-        this.el("menu-heading").textContent = recovering ? "Saved game needs recovery" : this.creating ? `New company ${this.selected + 1}` : "Choose your company";
+        this.el("menu-heading").textContent = recovering ? "Saved game needs recovery"
+            : this.hooks.singleSave ? this.creating ? "" : "Saved game"
+            : this.creating ? `New company ${this.selected + 1}` : "Choose your company";
+        this.el("menu-heading").hidden = Boolean(this.hooks.singleSave && this.creating);
         this.root.querySelector<HTMLElement>(".menu-selection-label")!.textContent = recovering ? "SAVE RECOVERY" : this.creating ? "NEW COMPANY" : "SELECTED COMPANY";
         this.el("menu-company-info").textContent = "";
         if (recovering) {
@@ -180,14 +196,16 @@ export class StartMenu {
             const name = document.createElement("strong"), detail = document.createElement("span");
             name.className = "menu-company-name"; name.dataset.userText = "true"; name.textContent = chosen.name; name.title = chosen.name;
             detail.className = "menu-save-details";
-            detail.textContent = `Slot ${this.selected + 1} / ${summary.mode}${this.selected === this.hooks.active() ? " / Current" : ""}\n${summary.date}\n${summary.cash} cash\n${summary.location}`;
+            const slot = this.hooks.singleSave ? "" : `Slot ${this.selected + 1} / ${summary.mode}${this.selected === this.hooks.active() ? " / Current" : ""}\n`;
+            detail.textContent = `${slot}${summary.date}\n${summary.cash} cash\n${summary.location}`;
             this.el("menu-company-info").replaceChildren(name, detail);
         } else {
             this.el("menu-company-info").textContent = `Slot ${this.selected + 1} is empty.\n\nChoose New career or 30-day challenge to start a company here.`;
         }
         this.el("menu-new").hidden = recovering; this.el("menu-challenge").hidden = recovering;
         this.el("menu-status").textContent = this.busy ? "Saving company…" : this.error ||
-            (this.hooks.blocked() || !this.hooks.ready() ? "Loading game…" : "Progress saves automatically. Select a company, then LOAD GAME.");
+            (this.hooks.blocked() || !this.hooks.ready() ? "Loading game…" : this.hooks.singleSave
+                ? "Progress saves automatically." : "Progress saves automatically. Select a company, then LOAD GAME.");
         this.el("menu-retry").hidden = !this.error || !this.hooks.blocked();
         this.el("menu-inspect").hidden = !this.error || !this.hooks.blocked();
         localize(this.root);

@@ -41,3 +41,68 @@
 #menu-create p { font-size: 10px; line-height: 1.3; margin: 6px 0; }
 #menu-create button { min-height: 28px; padding: 5px 10px; margin-right: 6px; }
 #menu-credits-dialog { font: 14px Tahoma, Arial, sans-serif; }
+
+#start-menu.single-save-menu {
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: #16892a;
+}
+.single-save-menu .start-frame {
+    position: relative;
+    inset: auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: center;
+    gap: 8px;
+    width: min(100%, 420px);
+    height: auto;
+    min-height: 100%;
+    margin: 0 auto;
+    padding: 16px;
+    background: transparent;
+    font-size: 13px;
+}
+.single-save-menu :is(.company-list, .menu-panel, .menu-selection-label, #menu-quit, #menu-credits) { display: none; }
+.single-save-menu .menu-logo {
+    position: relative;
+    grid-column: 1 / -1;
+    order: 0;
+    margin: 0 0 6px;
+}
+.single-save-menu #menu-heading {
+    grid-column: 1 / -1;
+    order: 1;
+    margin: 0;
+}
+.single-save-menu #menu-company-info {
+    grid-column: 1 / -1;
+    order: 2;
+    border: 2px ridge #85b650;
+}
+.single-save-menu .menu-save-details { font-size: 13px; }
+.single-save-menu #menu-continue { grid-column: 1 / -1; order: 3; }
+.single-save-menu :is(#menu-new, #menu-challenge, #menu-retry, #menu-inspect) { order: 4; }
+.single-save-menu :is(#menu-options, #menu-help, #menu-import) { order: 5; }
+.single-save-menu #menu-import { grid-column: 1 / -1; }
+.single-save-menu #menu-status {
+    grid-column: 1 / -1;
+    order: 6;
+    margin: 0;
+    font-size: 12px;
+}
+.single-save-menu #menu-create {
+    grid-column: 1 / -1;
+    order: 2;
+}
+.single-save-menu .start-frame > button {
+    flex-direction: row;
+    min-height: 44px;
+    padding: 4px;
+    color: #173c12;
+}
+.single-save-menu .start-frame > button > span:last-child {
+    font-size: 13px;
+    white-space: normal;
+}
+.single-save-menu #menu-create :is(#menu-name, button) { min-height: 44px; }
+.single-save-menu #menu-replace-label { font-size: 13px; padding: 8px 0; }

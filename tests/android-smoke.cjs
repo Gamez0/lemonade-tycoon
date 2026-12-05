@@ -284,6 +284,7 @@ async function inspectSupport() {
             adb("shell", "input", "keyevent", "4");
             observations.keyboard.shownAfterBack = keyboardShown();
             observations.keyboard.formAfterBack = await page.locator("#menu-create").isVisible().catch(() => false);
+            await tap("#menu-replace-label");
             await tap("#menu-create button[type=submit]");
             await expect(page.locator("#day")).toHaveText("01");
             const before = (await readViewport(page)).scroll;

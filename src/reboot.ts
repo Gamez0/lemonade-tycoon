@@ -1189,6 +1189,7 @@ async function readCompanies(): Promise<void> {
     await companies.load(currentCompanySave());
 }
 const menu = new StartMenu({
+    singleSave: portraitEnabled,
     companies: () => companies.companies,
     active: () => companies.active,
     blocked: () => companies.blocked || saveBlocked || closing || importing,

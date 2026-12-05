@@ -86,3 +86,30 @@ for (const viewport of [{ width: 320, height: 520 }, { width: 390, height: 760 }
         expect(await save()).toBe(before);
     });
 }
+
+test('mobile resumes and replaces only the active save', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 760 });
+    await page.goto('/');
+    await page.locator('#menu-new').tap();
+    await page.locator('#menu-name').fill('Second Stand');
+    await page.locator('#menu-create button[type="submit"]').tap();
+    await expect(page.locator('#start-menu')).toBeHidden();
+
+    await page.goto('/?layout=portrait');
+    await expect(page.locator('#menu-continue')).toBeEnabled();
+    await expect(page.locator('[data-company]')).toHaveCount(0);
+    await expect(page.locator('.menu-company-name')).toHaveText('Second Stand');
+    await page.locator('#menu-new').tap();
+    await page.locator('#menu-name').fill('Replacement Stand');
+    await page.locator('#menu-create button[type="submit"]').tap();
+    await expect(page.locator('#menu-status')).toHaveText('Confirm replacement to start a new game.');
+    await page.locator('#menu-replace').check();
+    await page.locator('#menu-create button[type="submit"]').tap();
+    await expect(page.locator('#start-menu')).toBeHidden();
+
+    await page.reload();
+    await expect(page.locator('.menu-company-name')).toHaveText('Replacement Stand');
+    await page.goto('/');
+    await expect(page.locator('[data-company="0"] .company-name')).toHaveText('Company 1');
+    await expect(page.locator('[data-company="1"] .company-name')).toHaveText('Replacement Stand');
+});
