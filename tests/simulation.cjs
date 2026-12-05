@@ -239,3 +239,34 @@ test('career dates follow the recovered 30-day month and 360-day year without ch
         assert.throws(() => careerDate(day));
     }
 });
+
+test('on-demand supplies use existing stock, preserve free ice, and replay without charging the first pitcher twice', () => {
+    const { canServe, settleVisitor, automaticOpeningCost } = require('../.test-build/simulation/game.js');
+    const { encodeSave, decodeSave } = require('../.test-build/simulation/save.js');
+    const { pricesFor } = require('../.test-build/content/price-rules.js');
+    const { withInventoryCosts } = require('../.test-build/simulation/inventory-costs.js');
+    const fresh = purchaseUpgrade(newGame(), 'iceMaker');
+    const prepared = withInventoryCosts({
+        ...fresh, stock: { lemon: 2, sugar: 0, ice: 0, cup: 1 },
+    });
+    const price = pricesFor(prepared).unitCosts;
+    const needed = (prepared.plan.recipe.lemon - 2) * price.lemon + prepared.plan.recipe.sugar * price.sugar;
+    assert.equal(automaticOpeningCost(prepared), needed);
+    assert.throws(() => openDay({ ...prepared, cash: needed - 1, openingCash: needed - 1 }, true), /first pitcher and cup/);
+    const opened = openDay(prepared, true);
+    assert.equal(opened.cash, prepared.cash - needed);
+    const saved = decodeSave(encodeSave({ ...opened, phase: 'preparation' }, [])).state;
+    const replay = openDay(saved);
+    assert.deepEqual(replay, opened);
+    const sale = { id: 1, profile: 0, intent: 'buy', willingness: 500 };
+    const first = settleVisitor(replay, sale).state;
+    assert.equal(first.daily.purchases, needed);
+    assert.equal(first.daily.freeIceUsed, prepared.plan.recipe.ice);
+    const second = settleVisitor(first, { ...sale, id: 2 }).state;
+    assert.equal(second.daily.purchases, needed + price.cup);
+    const broke = { ...second, cash: 0 };
+    assert.equal(canServe(broke), false);
+    const unsold = settleVisitor(broke, { ...sale, id: 3 });
+    assert.equal(unsold.event.kind, 'sold-out');
+    assert.equal(unsold.state.daily.purchases, second.daily.purchases);
+});

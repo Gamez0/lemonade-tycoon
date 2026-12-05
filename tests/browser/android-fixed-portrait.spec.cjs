@@ -38,13 +38,8 @@ for (const viewport of [{ width: 320, height: 520 }, { width: 390, height: 760 }
         await expect(content).toBeVisible();
         await assertViewport();
         await preparation.tap();
-        await page.locator('[data-page="supplies"]').tap();
-        await expect.poll(() => content.evaluate(node => node.scrollHeight > node.clientHeight)).toBe(true);
-        for (const item of ['lemon', 'sugar', 'ice', 'cup']) {
-            await page.locator(`[data-supply="${item}"]`).tap();
-            await page.locator('[data-bundle="0"][data-delta="1"]').tap();
-        }
-        await page.locator('#buy-order').tap();
+        await expect(page.locator('[data-page="supplies"]')).toBeHidden();
+        await expect(page.locator('#unit-cost')).toBeVisible();
         await expect(page.locator('#open')).toBeInViewport();
         await assertViewport();
         await page.locator('#open').tap();
@@ -84,6 +79,11 @@ for (const viewport of [{ width: 320, height: 520 }, { width: 390, height: 760 }
         await expect(page.locator('#app:not([inert])')).toBeVisible();
         await expect(page.locator('.portrait-date')).toHaveText('Day 2');
         expect(await save()).toBe(before);
+        const result = JSON.parse(before).history[0];
+        expect(result.business.supplyModel).toBe('on-demand-v1');
+        expect(result.daily.purchases).toBe(result.daily.cost);
+        expect(result.daily.sold).toBeGreaterThan(0);
+        expect(result.stock).toEqual({ lemon: 0, sugar: 0, ice: 0, cup: 0 });
     });
 }
 

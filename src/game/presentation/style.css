@@ -1390,3 +1390,11 @@ html[lang="ko"] .date-unit { display: none; }
 #portrait-totals[hidden] { display: none; }
 #portrait-totals dd { margin: 0; text-align: right; }
 #portrait-briefing-done { flex: none; min-height: 42px; }
+
+#app[data-automatic-supplies="true"] #day-actions .capacity { display: none; }
+.portrait-game #app[data-automatic-supplies="true"] #day-actions .cost-line { display: grid; margin: 0; }
+.portrait-game #app[data-automatic-supplies="true"] #supply-warning:not([hidden]) {
+    display: block;
+    grid-column: 1 / -1;
+    margin: 0;
+}

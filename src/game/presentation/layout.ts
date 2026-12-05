@@ -90,7 +90,7 @@ export const markup = `
 <label>Screen mode <select id="display-mode"><option value="windowed">Windowed</option><option value="fullscreen">Fullscreen</option></select></label>
 <label>Window size <select id="display-size"></select></label>
 <p class="hint" id="display-info"></p><button id="display-apply">APPLY DISPLAY</button><p id="display-status" role="status"></p></fieldset>
-<p>1. Supplies: select ingredient bundles and press BUY. Start with lemons, sugar, ice and cups.</p>
+<p id="supply-help">1. Supplies: select ingredient bundles and press BUY. Start with lemons, sugar, ice and cups.</p>
 <p>2. Recipe: start with 6 lemons / 3 sugar per pitcher. Keep the drink concentrated as well as balanced: extra ice dilutes it and increases cups per pitcher. Use enough ice to cool the drink; the recipe panel shows the minimum for today.</p>
 <p>3. Marketing: enter your price directly. Try $1.75 first. Ads bring more visitors, but charge every day. Extra traffic needs enough stock and fast service.</p>
 <p>4. START DAY prepares the first pitcher and sells automatically. Empty pitchers refill immediately while supplies last. Speed and SKIP change waiting time, not the outcome. Results separates ingredient costs from supply cash purchases.</p>

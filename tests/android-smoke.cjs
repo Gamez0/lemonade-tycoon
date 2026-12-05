@@ -212,23 +212,8 @@ async function verifyKoreanControls(page, tap) {
     await page.locator("#language").selectOption("ko");
     await expect(page.locator("html")).toHaveAttribute("lang", "ko");
     await tap("#help-close");
-    await tap('[data-page="supplies"]');
-
-    const add = page.locator('[data-bundle="0"][data-delta="1"]');
-    const remove = page.locator('[data-bundle="0"][data-delta="-1"]');
-    await expect(add).toHaveAccessibleName(/^레몬 \d+개 묶음 추가$/);
-    await expect(remove).toHaveAccessibleName(/^레몬 \d+개 묶음 빼기$/);
-    await expect(remove).toBeDisabled();
-    await tap('[data-bundle="0"][data-delta="1"]');
-    await expect(remove).toBeEnabled();
-    await tap('[data-bundle="0"][data-delta="-1"]');
-    await expect(remove).toBeDisabled();
-    for (const item of ["lemon", "sugar", "ice", "cup"]) {
-        await tap(`[data-supply="${item}"]`);
-        await tap('[data-bundle="0"][data-delta="1"]');
-    }
-    await tap("#buy-order");
-    await expect(page.locator("#order-summary")).toHaveText("주문이 비어 있어요.");
+    await expect(page.locator('[data-page="supplies"]')).toBeHidden();
+    await expect(page.locator('[data-adjust="lemon"][data-direction="1"]')).toHaveAccessibleName("레몬 늘리기");
     await expect(page.locator("#open")).toHaveAccessibleName(/^영업 시작/);
     screenshot("06-korean-large-text");
     await tap("#open");
@@ -309,26 +294,9 @@ async function inspectSupport() {
                 for (let day = 1; day <= 3; day++) {
                     await expect(page.locator("#day")).toHaveText(String(day).padStart(2, "0"));
                     await openPortraitConsole(page, tap, "recipe");
-                    await tap('[data-page="supplies"]');
-                    const items = day === 1 ? ["lemon", "sugar", "ice", "cup"] : ["lemon", "ice"];
-                    for (const item of items) {
-                        const supply = `[data-supply="${item}"]`;
-                        await tap(supply);
-                        await expect(page.locator(supply)).toHaveAttribute("aria-pressed", "true");
-                        await tap('[data-bundle="0"][data-delta="1"]');
-                        await expect(page.locator("#bundle-count-0"), `${item} bundle quantity on day ${day}`).toHaveText("1");
-                    }
-                    const text = selector => page.locator(selector).textContent({ timeout: 3000 });
-                    observations.order = { day, pending: await text("#order-summary") };
-                    await tap("#buy-order");
-                    observations.order.afterBuy = await text("#message");
-                    observations.order.capacity = await text("#capacity");
-                    observations.order.pendingAfterBuy = await text("#order-summary");
-                    observations.order.scale = (await readViewport(page)).scale;
-                    await expect(page.locator("#order-summary"), `Buy supplies on day ${day}`).toHaveText("Your order is empty.");
-                    await expect(page.locator("#capacity")).not.toHaveText("0 cups");
+                    await expect(page.locator('[data-page="supplies"]')).toBeHidden();
                     await tap("#open");
-                    observations.order.afterOpen = await text("#message");
+                    observations.openingMessage = await page.locator("#message").textContent({ timeout: 3000 });
                     await expect(page.locator("#selling")).toBeVisible();
                     await tap("#skip");
                     await finishPortraitSettlement(page, tap);
@@ -498,13 +466,7 @@ async function lifecycle() {
             await openResults(page, tap);
             await expect(page.locator("#result-intro")).toContainText("Day 1");
             completed.push("upgrade from versionCode 1 to 2 preserves the business");
-            await openPortraitConsole(page, tap, "recipe");
-            await tap('[data-page="supplies"]');
-            for (const item of ["lemon", "ice"]) {
-                await tap(`[data-supply="${item}"]`);
-                await tap('[data-bundle="0"][data-delta="1"]');
-            }
-            await tap("#buy-order");
+            await expect(page.locator('[data-page="supplies"]')).toBeHidden();
             await tap("#open");
             await expect(page.locator("#selling")).toBeVisible();
             await tap("#skip");
@@ -605,14 +567,7 @@ async function main() {
             await observeAudio(page, tap, observations);
             await expect(page.locator("#day")).toHaveText("01");
             await expect(page.locator("canvas")).toBeVisible();
-            await openPortraitConsole(page, tap, "recipe");
-            await tap('[data-page="supplies"]');
-            for (const item of ["lemon", "sugar", "ice", "cup"]) {
-                await tap(`[data-supply="${item}"]`);
-                await tap('[data-bundle="0"][data-delta="1"]');
-            }
-            await tap("#buy-order");
-            await expect(page.locator("#inventory-lemon")).toHaveText("40");
+            await expect(page.locator('[data-page="supplies"]')).toBeHidden();
             screenshot("01-preparation");
             await tap("#open");
             await expect(page.locator("#selling")).toBeVisible();
@@ -669,9 +624,7 @@ async function main() {
             assert(observations.enlargedTextHeight > observations.defaultTextHeight,
                 "Android font scaling did not enlarge the visible Help label");
             await openPortraitConsole(page, tap, "recipe");
-            await tap('[data-page="supplies"]');
-            await expect(page.locator('[data-bundle="0"][data-delta="1"]'))
-                .toHaveAccessibleName(/^Add bundle of \d+ Lemon units$/);
+            await expect(page.locator('[data-page="supplies"]')).toBeHidden();
             await verifyKoreanControls(page, tap);
         });
         console.log("Offline touch flow passed: sale, restore, and bilingual controls at 130% system text.");

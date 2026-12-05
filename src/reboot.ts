@@ -30,6 +30,7 @@ import {
     openDay,
     openingCosts,
     openingReadiness,
+    automaticOpeningCost,
     quality,
     recipeTaste,
     results,
@@ -131,6 +132,8 @@ const app = document.querySelector<HTMLDivElement>("#app")!;
 app.innerHTML = markup;
 const portraitViewport = matchMedia("(orientation: portrait)");
 const portraitEnabled = !desktopSave && (Boolean(androidSave) || new URLSearchParams(location.search).get("layout") === "portrait");
+const usesAutomaticSupplies = () => state.business
+    ? state.business.supplyModel === "on-demand-v1" : portraitEnabled;
 const toolbar = app.querySelector(".toolbar")!;
 const toolbarHome = toolbar.parentElement!;
 const consoleContent = app.querySelector<HTMLElement>(".console-content")!;
@@ -452,14 +455,15 @@ element("report-day").addEventListener("change", () => {
 });
 element("open").addEventListener("click", () =>
     act(() => {
-        if (orderCost() > 0) {
+        const automatic = usesAutomaticSupplies();
+        if (!automatic && orderCost() > 0) {
             showPage("supplies");
             throw new Error("BUY or CANCEL your pending order before starting the day.");
         }
         const planned = readPlan();
-        if (openingReadiness(planned).cups === 0) showPage("supplies");
+        if (!automatic && openingReadiness(planned).cups === 0) showPage("supplies");
         else if (planned.cash < openingCosts(planned).fees) showPage("rent");
-        const opened = openDay(planned);
+        const opened = openDay(planned, automatic);
         openingCheckpoint = { ...opened, phase: "preparation" };
         if (!saveBlocked && desktopSave) {
             queueDesktopSave(encodeSave(openingCheckpoint, history));
@@ -806,6 +810,12 @@ function renderRent(): void {
 function render(): void {
     if (!companies.blocked) state = withInventoryCosts(state);
     const ended = challengeComplete();
+    const automatic = usesAutomaticSupplies();
+    app.dataset.automaticSupplies = String(portraitEnabled && automatic);
+    if (portraitEnabled) text("supply-help", automatic
+        ? "1. Supplies are bought automatically when needed. Existing stock is used first."
+        : "1. Supplies: select ingredient bundles and press BUY. Start with lemons, sugar, ice and cups.");
+    if (portraitEnabled && automatic && currentPage === "supplies") currentPage = "recipe";
     if (ended) currentPage = "results";
     const report = results(state),
         prep = state.phase === "preparation" && !ended,
@@ -927,6 +937,7 @@ function render(): void {
     );
     for (const button of document.querySelectorAll<HTMLButtonElement>("[data-page]")) {
         button.disabled = !prep;
+        if (button.dataset.page === "supplies") button.hidden = portraitEnabled && automatic;
         button.setAttribute("aria-pressed", String(!selling && button.dataset.page === currentPage));
     }
     app.dataset.phase = state.phase;
@@ -979,11 +990,13 @@ function render(): void {
     const missingSupplies = ITEM_KEYS.filter((item) => readiness.missing[item] > 0)
         .map((item) => `${readiness.missing[item]} ${ITEMS[item].name.toLowerCase()}`).join(", ");
     text("capacity", `${prep ? readiness.cups : capacity(state)} cups`);
-    element("supply-warning").hidden = !prep || readiness.cups > 0;
-    text("supply-warning", `Need ${missingSupplies} to open. Buy supplies or adjust your recipe.`);
-    if (prep && readiness.cups === 0) element("open").setAttribute("aria-describedby", "supply-warning");
+    const insufficient = automatic ? state.cash < automaticOpeningCost(state) : readiness.cups === 0;
+    element("supply-warning").hidden = !prep || !insufficient;
+    text("supply-warning", automatic ? "Not enough cash for the first pitcher and cup."
+        : `Need ${missingSupplies} to open. Buy supplies or adjust your recipe.`);
+    if (prep && insufficient) element("open").setAttribute("aria-describedby", "supply-warning");
     else element("open").removeAttribute("aria-describedby");
-    text("unit-cost", money(unitCost(state.plan.recipe, state.freeIce + openingCosts(state).ice, state)));
+    text("unit-cost", money(unitCost(state.plan.recipe, state.freeIce + openingCosts(state).ice, state, automatic)));
     const legacyPaidDay = state.business !== null && !isPurchaseFirst(state);
     text("ice-basis", legacyPaidDay ? "Ice reserved at opening" : "Per sold cup");
     text("pitcher-yield", `${cupsPerPitcher(state.plan.recipe)} cups per pitcher; ` + (legacyPaidDay
@@ -1021,12 +1034,12 @@ function render(): void {
         .map(([id, item]) => id === "stand" ? STAND_NAMES[state.management.upgrades.stand]
             : `${item.name} ${state.management.upgrades[id as Upgrade]}/${item.prices.length}`).join(" · ") || "No upgrades");
     text("setting-management", `${STAFF[state.management.staff].name} / ${ADS[state.management.advertising].name}`);
-    text("setting-capacity", capacity(state) + " cups");
+    text("setting-capacity", automatic ? "Automatic supplies" : capacity(state) + " cups");
     for (const item of ["lemon", "sugar", "ice"] as const) text("setting-" + item, String(state.plan.recipe[item]));
     const target = state.pendingLocation ?? state.location;
     const due = openingBill();
     text("management-bill", `Opening bill ${money(due)} | Wages ${money(pricesFor(state).wages[state.management.staff])} | Ads ${money(pricesFor(state).advertising[state.management.advertising])}`);
-    const bankrupt = isBankrupt(state);
+    const bankrupt = !automatic && isBankrupt(state);
     element("business-warning").hidden = !prep || (!bankrupt && state.cash >= due && !state.pendingLocation);
     text("business-warning", bankrupt ? (state.business
         ? "Not enough cash or stock to resume today's paid recipe. Export your save or confirm New business to restart."
