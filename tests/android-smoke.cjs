@@ -64,8 +64,8 @@ async function readyGame() {
         page.on("requestfailed", request => console.error("WebView request failed:", request.url(), request.failure()));
         try {
             await page.waitForURL(gameUrl, { timeout: 10000 });
-            await expect(page.locator(mode === "portrait" || mode === "landscape" ? "#menu-new" : "#menu-continue"))
-                .toBeEnabled({ timeout: Math.max(1000, deadline - Date.now()) });
+            await expect(page.locator("#app:not([hidden]):not([inert]), #start-menu:not([hidden]) #menu-continue:enabled").first())
+                .toBeVisible({ timeout: Math.max(1000, deadline - Date.now()) });
             return game;
         } catch (error) {
             const replaced = page.isClosed() || !browser.isConnected();
@@ -128,6 +128,11 @@ async function play(verify) {
     }
 }
 
+async function resumeGame(page, tap) {
+    if (await page.locator("#menu-continue").isVisible()) await tap("#menu-continue");
+    await expect(page.locator("#app:not([inert])")).toBeVisible();
+}
+
 async function observeAudio(page, tap, observations) {
     // Observe the real Web Audio context even on the headless emulator.
     await page.evaluate(() => {
@@ -146,7 +151,12 @@ async function observeAudio(page, tap, observations) {
         hidden: document.hidden,
         focused: document.hasFocus(),
     }));
-    await tap("#menu-continue");
+    await resumeGame(page, tap);
+    if (await page.locator('[data-portrait-page="recipe"]').isVisible()) {
+        await tap('[data-portrait-page="recipe"]');
+    } else {
+        await tap('[data-page="recipe"]');
+    }
     await expect.poll(audio).toMatchObject({ state: "running", hidden: false, focused: true });
     observations.audioStarted = await audio();
 
@@ -272,6 +282,10 @@ async function inspectSupport() {
             }).toBe(landscape);
             observations.viewport = await readViewport(page);
             screenshot("01-launch");
+            if (!await page.locator("#menu-new").isVisible()) {
+                await openPortraitConsole(page, tap, "recipe");
+                await tap("#main-menu");
+            }
             await tap("#menu-new");
             await expect(page.locator("#menu-name")).toBeFocused();
             const keyboardShown = () => /(?:mInputShown|mImeWindowVis)=true|mImeWindowVis=3/.test(
@@ -354,7 +368,7 @@ async function inspectSupport() {
 
         stopGame();
         await play(async (page, tap) => {
-            await tap("#menu-continue");
+            await resumeGame(page, tap);
             await verifyBusiness(page, savedDayFour);
             assert.deepEqual(JSON.parse(await saveOnDevice(page)), savedDayFour);
             await openResults(page, tap);
@@ -427,7 +441,7 @@ async function lifecycle() {
     let opening;
     let settled;
     const restore = async (page, tap, raw) => {
-        await tap("#menu-continue");
+        await resumeGame(page, tap);
         const document = JSON.parse(raw);
         await verifyBusiness(page, document);
         assert.deepEqual(JSON.parse(await saveOnDevice(page)), document);
@@ -435,7 +449,7 @@ async function lifecycle() {
     try {
         assert.match(adb("shell", "dumpsys", "package", app), /versionCode=1\b/);
         await play(async (page, tap) => {
-            await tap("#menu-continue");
+            await resumeGame(page, tap);
             await openPortraitConsole(page, tap, "recipe");
             await tap('[data-page="supplies"]');
             for (const item of ["lemon", "sugar", "ice", "cup"]) {
@@ -644,7 +658,7 @@ async function main() {
         adb("shell", "am", "force-stop", app);
         assert.throws(() => adb("shell", "pidof", app), "App process survived force-stop");
         await play(async (page, tap) => {
-            await tap("#menu-continue");
+            await resumeGame(page, tap);
             await expect(page.locator("#day")).toHaveText("02");
             await expect(page.locator("#cash")).toHaveText(cash);
             await openResults(page, tap);

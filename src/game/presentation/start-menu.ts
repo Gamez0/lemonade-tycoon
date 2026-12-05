@@ -51,6 +51,7 @@ export class StartMenu {
     }
     constructor(private hooks: Hooks) {
         this.root.id = "start-menu";
+        this.root.hidden = Boolean(hooks.singleSave);
         this.root.classList.toggle("single-save-menu", Boolean(hooks.singleSave));
         this.root.setAttribute("aria-label", "Main menu");
         this.root.innerHTML = `<div class="start-frame">

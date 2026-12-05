@@ -1246,7 +1246,11 @@ menuButton.onclick = showMainMenu;
 app.hidden = true;
 app.inert = true;
 pendingRestore = restore().then(async () => {
-    try { await readCompanies(); menu.show(saveBlocked ? "Existing save is protected. Import a compatible backup." : ""); }
+    try {
+        await readCompanies();
+        if (portraitEnabled && !saveBlocked && !companies.blocked) enterCompany();
+        else menu.show(saveBlocked ? "Existing save is protected. Import a compatible backup." : "");
+    }
     catch (error) { menu.show(error instanceof Error ? error.message : "Company list could not be restored."); }
 });
 
