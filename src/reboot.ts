@@ -142,21 +142,25 @@ const gameMessage = element("message");
 const messageHome = gameMessage.parentElement!;
 const portraitBriefing = element<HTMLDialogElement>("portrait-briefing");
 const portraitGroups: Record<Page, "recipe" | "upgrades" | "results"> = {
-    recipe: "recipe", marketing: "recipe", supplies: "recipe",
+    recipe: "recipe", marketing: "upgrades", supplies: "recipe",
     upgrades: "upgrades", staff: "upgrades", rent: "upgrades", results: "results",
 };
 const portraitButtons = app.querySelectorAll<HTMLButtonElement>("[data-portrait-page]");
+const priceControls = element("price-controls");
+const desktopPriceHint = priceControls.previousElementSibling!;
 let portraitGroup = portraitGroups[currentPage];
 let mobileSettlement: State | undefined;
 function arrangePortrait(): void {
     const active = portraitEnabled && portraitViewport.matches;
     document.documentElement.classList.toggle("portrait-game", active);
     if (active) {
+        element("recipe-page").prepend(priceControls);
         portraitGroup = portraitGroups[currentPage];
         consoleContent.prepend(toolbar);
         toolbar.after(gameMessage);
         consoleContent.append(gameFooter);
     } else {
+        desktopPriceHint.after(priceControls);
         toolbarHome.prepend(toolbar);
         messageHome.append(gameMessage);
         app.append(gameFooter);
@@ -352,7 +356,7 @@ function readPlan(): State {
     for (const id of ["lemon", "sugar", "ice", "price"]) {
         const input = element<HTMLInputElement>(id);
         if (input.value === "" || !input.checkValidity()) {
-            showPage(id === "price" ? "marketing" : "recipe");
+            showPage(id === "price" && priceControls.parentElement?.id === "marketing-page" ? "marketing" : "recipe");
             input.setAttribute("aria-invalid", "true");
             input.focus();
             throw new Error(`Check ${id}: enter a value from ${input.min} to ${input.max} in steps of ${input.step}.`);
@@ -933,7 +937,8 @@ function render(): void {
             ? "Today's settings"
             : closed || currentPage === "results"
               ? "Results"
-              : currentPage[0].toUpperCase() + currentPage.slice(1),
+              : currentPage === "marketing" && priceControls.parentElement?.id === "recipe-page"
+                ? "Advertising" : currentPage[0].toUpperCase() + currentPage.slice(1),
     );
     for (const button of document.querySelectorAll<HTMLButtonElement>("[data-page]")) {
         button.disabled = !prep;

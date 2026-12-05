@@ -1322,8 +1322,8 @@ html[lang="ko"] .date-unit { display: none; }
 }
 .portrait-game .toolbar .pixel-icon,
 .portrait-game .toolbar .staff-portrait { width: 18px; height: 18px; }
-.portrait-game #app[data-portrait-group="recipe"] .toolbar button:not(:is([data-page="recipe"], [data-page="marketing"], [data-page="supplies"])),
-.portrait-game #app[data-portrait-group="upgrades"] .toolbar button:not(:is([data-page="upgrades"], [data-page="rent"], [data-page="staff"])),
+.portrait-game #app[data-portrait-group="recipe"] .toolbar button:not(:is([data-page="recipe"], [data-page="supplies"])),
+.portrait-game #app[data-portrait-group="upgrades"] .toolbar button:not(:is([data-page="upgrades"], [data-page="rent"], [data-page="staff"], [data-page="marketing"])),
 .portrait-game #app[data-portrait-group="results"] .toolbar,
 .portrait-game #app[data-phase="selling"] .toolbar { display: none; }
 .portrait-game .panel,
@@ -1398,3 +1398,7 @@ html[lang="ko"] .date-unit { display: none; }
     grid-column: 1 / -1;
     margin: 0;
 }
+
+.portrait-advertising-label, .portrait-game :is(.desktop-marketing-label, .desktop-price-copy) { display: none; }
+.portrait-game .portrait-advertising-label { display: inline; }
+.portrait-game #price-controls { margin: 0 0 6px; }

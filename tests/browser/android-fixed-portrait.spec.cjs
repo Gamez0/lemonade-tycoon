@@ -30,9 +30,14 @@ for (const viewport of [{ width: 320, height: 520 }, { width: 390, height: 760 }
         await preparation.tap();
         await expect(preparation).toHaveAttribute('aria-pressed', 'true');
         await expect(page.locator('[data-page="staff"]')).toBeHidden();
+        await expect(page.locator('#recipe-page #price')).toBeVisible();
+        await expect(page.locator('[data-page="marketing"]')).toBeHidden();
         await page.locator('[data-portrait-page="upgrades"]').tap();
         await expect(page.locator('[data-page="staff"]')).toBeVisible();
         await expect(page.locator('[data-page="recipe"]')).toBeHidden();
+        await page.getByRole('button', { name: 'Advertising', exact: true }).tap();
+        await expect(page.locator('[data-advertising="radio"]')).toBeVisible();
+        await expect(page.locator('#price')).toBeHidden();
         await preparation.tap();
         await preparation.tap();
         await expect(content).toBeVisible();
