@@ -120,5 +120,19 @@ Linux browser/file-storage results cannot establish Windows package acceptance.
   tests. Expand to full files when the change requires broader context.
 - Keep the latest checkpoints in `docs/cloud-work.md`. Search the linked archive
   by topic when historical evidence is needed. Update the map when files move.
-- Run focused tests first, retain required integration checks, summarize passing
-  output and inspect failures in detail.
+
+## CI-first verification
+
+- Select checks by affected files. For documentation-only work, check the
+  affected links or formatting and skip game tests, packaging and deployment.
+- Move repeatable checks into GitHub Actions. Do not repeat the full CI suite
+  locally for the same revision. Use focused local checks for changed logic,
+  reproducing a failure or coverage unavailable in CI.
+- Keep simple edits and routine CI monitoring with the main agent. Do not
+  delegate them to subagents.
+- Prefer completion notifications or a single long wait with backoff. Avoid
+  frequent status queries. Read names and outcomes for successful checks,
+  and inspect only relevant failure excerpts when troubleshooting.
+- Preserve required checks and release gates. A skipped job is not evidence
+  of a successful build. Use a manual full Reboot checks run for release
+  artifacts if the current main revision only had a partial run.

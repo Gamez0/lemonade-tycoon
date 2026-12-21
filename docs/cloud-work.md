@@ -12,6 +12,16 @@ The handoff split preserves all prior entries and their relative links.
 Only documentation and navigation changed. Device acceptance and release
 gates remain as recorded below and in the [roadmap](roadmap.md).
 
+## Selecting checks
+
+[Reboot checks](../.github/workflows/checks.yml) selects suites using
+[changed paths](../scripts/check-scope.cjs). Documentation changes skip browser
+and Windows runners. Browser-only and Windows-only test changes run their
+respective suites. Shared inputs and manual runs keep both. Android changes
+have [separate checks](../.github/workflows/android-debug.yml). The focused
+selection tests cover documentation, platform-specific and mixed changes.
+For a release, confirm both full jobs passed for the exact source revision.
+
 ## Android bilingual controls and system text — 2026-12-05 KST
 
 [PR #340](https://github.com/Gamez0/lemonade-tycoon/pull/340) covers English
