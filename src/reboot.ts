@@ -30,6 +30,7 @@ import {
     openDay,
     openingCosts,
     openingReadiness,
+    automaticOpeningCost,
     quality,
     recipeTaste,
     results,
@@ -129,6 +130,57 @@ let saveQueue = Promise.resolve();
 let savedSnapshot: string | null = null;
 const app = document.querySelector<HTMLDivElement>("#app")!;
 app.innerHTML = markup;
+const portraitViewport = matchMedia("(orientation: portrait)");
+const portraitEnabled = !desktopSave && (Boolean(androidSave) || new URLSearchParams(location.search).get("layout") === "portrait");
+const usesAutomaticSupplies = () => state.business
+    ? state.business.supplyModel === "on-demand-v1" : portraitEnabled;
+const toolbar = app.querySelector(".toolbar")!;
+const toolbarHome = toolbar.parentElement!;
+const consoleContent = app.querySelector<HTMLElement>(".console-content")!;
+const gameFooter = app.querySelector("footer")!;
+const gameMessage = element("message");
+const messageHome = gameMessage.parentElement!;
+const portraitBriefing = element<HTMLDialogElement>("portrait-briefing");
+const portraitGroups: Record<Page, "recipe" | "upgrades" | "results"> = {
+    recipe: "recipe", marketing: "upgrades", supplies: "recipe",
+    upgrades: "upgrades", staff: "upgrades", rent: "upgrades", results: "results",
+};
+const portraitButtons = app.querySelectorAll<HTMLButtonElement>("[data-portrait-page]");
+const priceControls = element("price-controls");
+const desktopPriceHint = priceControls.previousElementSibling!;
+let portraitGroup = portraitGroups[currentPage];
+let mobileSettlement: State | undefined;
+function arrangePortrait(): void {
+    const active = portraitEnabled && portraitViewport.matches;
+    document.documentElement.classList.toggle("portrait-game", active);
+    if (active) {
+        element("recipe-page").prepend(priceControls);
+        portraitGroup = portraitGroups[currentPage];
+        consoleContent.prepend(toolbar);
+        toolbar.after(gameMessage);
+        consoleContent.append(gameFooter);
+    } else {
+        desktopPriceHint.after(priceControls);
+        toolbarHome.prepend(toolbar);
+        messageHome.append(gameMessage);
+        app.append(gameFooter);
+        if (portraitBriefing.open) portraitBriefing.close();
+        if (mobileSettlement) {
+            mobileSettlement = undefined;
+            currentPage = "results";
+        }
+    }
+}
+if (portraitEnabled) {
+    element("cancel-rent").hidden = true;
+    element("export-save").hidden = true;
+    element("import-save").hidden = true;
+    arrangePortrait();
+    portraitViewport.addEventListener("change", () => {
+        arrangePortrait();
+        render();
+    });
+}
 const helpDialog = element<HTMLDialogElement>("help-dialog");
 app.after(helpDialog);
 if (desktopSave) fitDesktopMap(app);
@@ -164,6 +216,7 @@ function text(id: string, value: string): void {
     const displayed = tr(value);
     if (target.textContent !== displayed) target.textContent = displayed;
 }
+if (portraitEnabled) text("save-help", "Saves are automatic before opening and after results. Closing during sales replays the paid opening without another fee. New business requires a second confirmation.");
 function persist(): void {
     if (state.phase === "selling" || saveBlocked) return;
     if (desktopSave) {
@@ -176,7 +229,7 @@ function persist(): void {
         writeSave(saveStorage, state, history);
         text("save-status", "Saved on this device");
     } catch {
-        text("save-status", "Storage unavailable · export a backup");
+        text("save-status", portraitEnabled ? "Storage unavailable" : "Storage unavailable · export a backup");
     }
 }
 function queueDesktopSave(raw: string, status = "Saved on this PC"): Promise<void> {
@@ -200,8 +253,16 @@ function orderCost(): number {
 }
 function showPage(page: Page): void {
     currentPage = page;
+    if (portraitEnabled && portraitViewport.matches) portraitGroup = portraitGroups[page];
+    consoleContent.scrollTop = 0;
     text("message", "");
     render();
+}
+for (const button of portraitButtons) {
+    button.addEventListener("click", () => {
+        const page = button.dataset.portraitPage as Page;
+        if (portraitGroup !== page) showPage(page);
+    });
 }
 function rows(id: string, values: [string, string][]): void {
     values = values.map(([label, value]) => [tr(label), tr(value)]);
@@ -236,17 +297,26 @@ function applyStreet(events: CustomerEvent[]): void {
             : "Just passing by. Maybe next time!";
     }
     if (state.phase === "results" && history[history.length - 1] !== state) {
+        if (portraitEnabled && portraitViewport.matches) {
+            mobileSettlement = state;
+            portraitGroup = "recipe";
+            consoleContent.scrollTop = 0;
+        }
         history.push(state);
         if (!challengeComplete()) state = withCustomerProfiles(withWeatherForecast(nextDay(state)));
         openingCheckpoint = null;
-        currentPage = "results";
+        currentPage = mobileSettlement ? "recipe" : "results";
         reportPage = "daily";
         reportDay = null;
         persist();
     }
 }
+function displayedLocation(): LocationId {
+    return portraitEnabled && state.phase === "preparation" ? state.pendingLocation ?? state.location : state.location;
+}
 const scene = new StreetScene({
     state: () => state,
+    location: displayedLocation,
     street: () => street,
     paused: () => menuOpen || importing || closing,
     tick: () => {
@@ -294,7 +364,7 @@ function readPlan(): State {
     for (const id of ["lemon", "sugar", "ice", "price"]) {
         const input = element<HTMLInputElement>(id);
         if (input.value === "" || !input.checkValidity()) {
-            showPage(id === "price" ? "marketing" : "recipe");
+            showPage(id === "price" && priceControls.parentElement?.id === "marketing-page" ? "marketing" : "recipe");
             input.setAttribute("aria-invalid", "true");
             input.focus();
             throw new Error(`Check ${id}: enter a value from ${input.min} to ${input.max} in steps of ${input.step}.`);
@@ -397,14 +467,15 @@ element("report-day").addEventListener("change", () => {
 });
 element("open").addEventListener("click", () =>
     act(() => {
-        if (orderCost() > 0) {
+        const automatic = usesAutomaticSupplies();
+        if (!automatic && orderCost() > 0) {
             showPage("supplies");
             throw new Error("BUY or CANCEL your pending order before starting the day.");
         }
         const planned = readPlan();
-        if (openingReadiness(planned).cups === 0) showPage("supplies");
+        if (!automatic && openingReadiness(planned).cups === 0) showPage("supplies");
         else if (planned.cash < openingCosts(planned).fees) showPage("rent");
-        const opened = openDay(planned);
+        const opened = openDay(planned, automatic);
         openingCheckpoint = { ...opened, phase: "preparation" };
         if (!saveBlocked && desktopSave) {
             queueDesktopSave(encodeSave(openingCheckpoint, history));
@@ -426,6 +497,9 @@ element("open").addEventListener("click", () =>
     }),
 );
 function resetPresentation(): void {
+    portraitGroup = "recipe";
+    mobileSettlement = undefined;
+    if (portraitBriefing.open) portraitBriefing.close();
     reactions = { bought: 0, price: 0, passed: 0, "sold-out": 0, abandoned: 0 };
     street = null;
     openingCheckpoint = null;
@@ -446,6 +520,27 @@ function resetPresentation(): void {
     element<HTMLInputElement>("price").value = (state.plan.price / 100).toFixed(2);
     for (const input of document.querySelectorAll("input")) input.removeAttribute("aria-invalid");
 }
+function dismissPortraitBriefing(): void {
+    const wasSettlement = Boolean(mobileSettlement);
+    mobileSettlement = undefined;
+    portraitBriefing.close();
+    if (wasSettlement && challengeComplete()) {
+        showMainMenu();
+    } else if (wasSettlement) {
+        showPage("recipe");
+        element("open").focus({ preventScroll: true });
+    }
+}
+element("portrait-weather").addEventListener("click", () => {
+    if (!portraitBriefing.open) portraitBriefing.showModal();
+    render();
+    element("portrait-briefing-title").focus({ preventScroll: true });
+});
+element("portrait-briefing-done").addEventListener("click", dismissPortraitBriefing);
+portraitBriefing.addEventListener("cancel", event => {
+    event.preventDefault();
+    dismissPortraitBriefing();
+});
 element("speed").addEventListener("click", () => {
     fast = !fast;
     scene.setSpeed(fast ? 4 : 1);
@@ -673,6 +768,7 @@ function openingBill(): number {
 function renderRent(): void {
     const location = LOCATIONS[selectedLocation], rating = state.locationStats[selectedLocation];
     const selectedIndex = LOCATION_IDS.indexOf(selectedLocation);
+    const target = state.pendingLocation ?? state.location;
     const firstVisible = Math.max(0, Math.min(LOCATION_IDS.length - 3, selectedIndex - 1));
     for (const id of LOCATION_IDS) {
         const button = document.querySelector<HTMLButtonElement>(`button[data-location="${id}"]`)!;
@@ -680,7 +776,8 @@ function renderRent(): void {
         button.hidden = index < firstVisible || index >= firstVisible + 3;
         button.setAttribute("aria-pressed", String(id === selectedLocation));
         button.disabled = state.phase !== "preparation";
-        text(`location-state-${id}`, !state.unlocked.includes(id) ? "Locked" : state.pendingLocation === id ? "Reserved"
+        text(`location-state-${id}`, !state.unlocked.includes(id) ? "Locked" : portraitEnabled ? id === target ? "Selected" : "Available"
+            : state.pendingLocation === id ? "Reserved"
             : state.location === id ? "Current" : "Available");
         const image = element<HTMLImageElement>(`thumbnail-${id}`);
         const preview = !image.getAttribute("src") ? scene.thumbnail(id) : null;
@@ -717,16 +814,23 @@ function renderRent(): void {
     const locked = !state.unlocked.includes(selectedLocation);
     text("rent-unlock", locked ? `Unlock: ${location.days} completed days, ${money(location.revenue)} sales, ${Math.round(location.satisfaction * 100)}% rating where you sell. Now: ${history.length} days / ${money(state.lifetimeRevenue)}.`
         : "Unlocked permanently. Charges apply only when you start the day.");
-    const target = state.pendingLocation ?? state.location;
     const openingCost = openingBill();
     text("rent-reservation", state.business ? "Today's location is already paid. Replay incurs no extra fees."
-        : `${state.pendingLocation ? "Reserved" : "Next opening"}: ${LOCATIONS[target].name} · ${money(openingCost)} due at Start day.`);
-    element<HTMLButtonElement>("confirm-rent").disabled = locked || Boolean(state.business) || state.phase !== "preparation";
+        : `${!portraitEnabled && state.pendingLocation ? "Reserved" : "Next opening"}: ${LOCATIONS[target].name} · ${money(openingCost)} due at Start day.`);
+    if (portraitEnabled) text("confirm-rent", selectedLocation === target ? "Selected" : "Choose this location");
+    element<HTMLButtonElement>("confirm-rent").disabled = locked || Boolean(state.business) || state.phase !== "preparation"
+        || (portraitEnabled && selectedLocation === target);
     element<HTMLButtonElement>("cancel-rent").disabled = state.pendingLocation === null || Boolean(state.business) || state.phase !== "preparation";
 }
 function render(): void {
     if (!companies.blocked) state = withInventoryCosts(state);
     const ended = challengeComplete();
+    const automatic = usesAutomaticSupplies();
+    app.dataset.automaticSupplies = String(portraitEnabled && automatic);
+    if (portraitEnabled) text("supply-help", automatic
+        ? "1. Supplies are bought automatically when needed. Existing stock is used first."
+        : "1. Supplies: select ingredient bundles and press BUY. Start with lemons, sugar, ice and cups.");
+    if (portraitEnabled && automatic && currentPage === "supplies") currentPage = "recipe";
     if (ended) currentPage = "results";
     const report = results(state),
         prep = state.phase === "preparation" && !ended,
@@ -746,6 +850,33 @@ function render(): void {
     const low = temperatures ? Math.min(...temperatures) : weather.temperature;
     const high = temperatures ? Math.max(...temperatures) : weather.temperature;
     text("weather", low === high ? low + "°C" : `${low}–${high}°C`);
+    if (portraitEnabled) {
+        app.querySelector(".portrait-date")!.textContent = tr(`Day ${state.day}`);
+        const summary = element("weather").textContent ?? "";
+        element("portrait-weather-temperature").textContent = summary;
+        const weatherIcon = element("portrait-weather").querySelector<HTMLElement>(".portrait-weather-icon")!;
+        if (weatherIcon.dataset.weather !== weather.label) {
+            weatherIcon.dataset.weather = weather.label;
+            weatherIcon.innerHTML = icon(weather.label === "Sunny" ? "sunny" : weather.label === "Cloudy" ? "cloudy" : "rainy");
+        }
+        const completed = mobileSettlement;
+        const news = newsForDay(state.day);
+        const hasNews = news.id !== "ordinary";
+        text("portrait-briefing-title", completed ? `Day ${completed.day} complete` : "Weather forecast");
+        element("portrait-totals").hidden = !completed;
+        if (completed) rows("portrait-totals", [
+            ["Cups sold", String(completed.daily.sold)],
+            ["Revenue", money(completed.daily.revenue)],
+            ["Profit", money(results(completed).profit)],
+        ]);
+        element("portrait-outlook").hidden = ended;
+        text("portrait-outlook-title", completed ? "Tomorrow's forecast" : `Day ${state.day}`);
+        const conditions = forecastRange?.map(entry => tr(entry.label)).filter((label, index, labels) => labels.indexOf(label) === index);
+        text("portrait-outlook-weather", `${conditions?.join(" · ") ?? tr(weather.label)} · ${summary}`);
+        element("portrait-outlook-news").hidden = !hasNews;
+        text("portrait-outlook-news", hasNews ? news.headline : "");
+        text("portrait-briefing-done", completed ? ended ? "Return to menu" : "Prepare next day" : "CLOSE");
+    }
     const weatherArt = element("weather-art");
     weatherArt.hidden = Boolean(forecastRange);
     if (weatherArt.dataset.weather !== weather.label) {
@@ -784,14 +915,15 @@ function render(): void {
             ? "A new lemonade stand opens on Willow Lane!"
             : `${newsForDay(state.day).headline} ${expectedTraffic(state)} visitors expected at ${LOCATIONS[state.pendingLocation ?? state.location].street}.`,
     );
-    const rating = state.locationStats[state.location];
+    const mapLocation = displayedLocation();
+    const rating = state.locationStats[mapLocation];
     text("reputation", `${Math.round(rating.popularity * 100)}%`);
     element<HTMLMeterElement>("reputation-meter").value = Math.round(rating.popularity * 100);
-    text("location-name", LOCATIONS[state.location].name);
-    text("location-description", LOCATIONS[state.location].description);
-    text("location-rent", `Rent: ${pricesFor(state).locations[state.location].rent === 0 ? "FREE" : money(pricesFor(state).locations[state.location].rent) + " / day"}`);
-    document.querySelector(".world-column")!.setAttribute("aria-label", LOCATIONS[state.location].street + " stand");
-    app.dataset.location = state.location;
+    text("location-name", LOCATIONS[mapLocation].name);
+    text("location-description", LOCATIONS[mapLocation].description);
+    text("location-rent", `Rent: ${pricesFor(state).locations[mapLocation].rent === 0 ? "FREE" : money(pricesFor(state).locations[mapLocation].rent) + " / day"}`);
+    document.querySelector(".world-column")!.setAttribute("aria-label", LOCATIONS[mapLocation].street + " stand");
+    app.dataset.location = mapLocation;
     element("preparation").hidden = !prep || currentPage === "results";
     for (const page of ["recipe", "marketing", "supplies", "rent", "upgrades", "staff"]) element(`${page}-page`).hidden = page !== currentPage;
     element("selling").hidden = !selling;
@@ -817,14 +949,23 @@ function render(): void {
             ? "Today's settings"
             : closed || currentPage === "results"
               ? "Results"
-              : currentPage[0].toUpperCase() + currentPage.slice(1),
+              : currentPage === "marketing" && priceControls.parentElement?.id === "recipe-page"
+                ? "Advertising" : currentPage[0].toUpperCase() + currentPage.slice(1),
     );
     for (const button of document.querySelectorAll<HTMLButtonElement>("[data-page]")) {
         button.disabled = !prep;
+        if (button.dataset.page === "supplies") button.hidden = portraitEnabled && automatic;
         button.setAttribute("aria-pressed", String(!selling && button.dataset.page === currentPage));
     }
     app.dataset.phase = state.phase;
     app.dataset.view = currentPage;
+    if (portraitEnabled) {
+        app.dataset.portraitGroup = portraitGroup;
+        for (const button of portraitButtons) {
+            button.disabled = !prep;
+            button.setAttribute("aria-pressed", String(prep && button.dataset.portraitPage === portraitGroup));
+        }
+    }
     audio.setPhase(state.phase);
     for (const id of ["recipe-controls", "price-controls", "supply-controls"])
         element<HTMLFieldSetElement>(id).disabled = !prep || (id !== "supply-controls" && Boolean(state.business));
@@ -866,11 +1007,13 @@ function render(): void {
     const missingSupplies = ITEM_KEYS.filter((item) => readiness.missing[item] > 0)
         .map((item) => `${readiness.missing[item]} ${ITEMS[item].name.toLowerCase()}`).join(", ");
     text("capacity", `${prep ? readiness.cups : capacity(state)} cups`);
-    element("supply-warning").hidden = !prep || readiness.cups > 0;
-    text("supply-warning", `Need ${missingSupplies} to open. Buy supplies or adjust your recipe.`);
-    if (prep && readiness.cups === 0) element("open").setAttribute("aria-describedby", "supply-warning");
+    const insufficient = automatic ? state.cash < automaticOpeningCost(state) : readiness.cups === 0;
+    element("supply-warning").hidden = !prep || !insufficient;
+    text("supply-warning", automatic ? "Not enough cash for the first pitcher and cup."
+        : `Need ${missingSupplies} to open. Buy supplies or adjust your recipe.`);
+    if (prep && insufficient) element("open").setAttribute("aria-describedby", "supply-warning");
     else element("open").removeAttribute("aria-describedby");
-    text("unit-cost", money(unitCost(state.plan.recipe, state.freeIce + openingCosts(state).ice, state)));
+    text("unit-cost", money(unitCost(state.plan.recipe, state.freeIce + openingCosts(state).ice, state, automatic)));
     const legacyPaidDay = state.business !== null && !isPurchaseFirst(state);
     text("ice-basis", legacyPaidDay ? "Ice reserved at opening" : "Per sold cup");
     text("pitcher-yield", `${cupsPerPitcher(state.plan.recipe)} cups per pitcher; ` + (legacyPaidDay
@@ -898,7 +1041,7 @@ function render(): void {
     );
     text("world-status", prep ? readiness.cups === 0 ? "Supplies needed" : "Ready to open"
         : selling ? `Open · ${street?.waiting.length ?? 0} waiting` : "Closed for today");
-    text("progress-text", prep ? LOCATIONS[state.location].street : `${state.daily.visitors} / ${dayTraffic(state)} visitors`);
+    text("progress-text", prep ? LOCATIONS[mapLocation].street : `${state.daily.visitors} / ${dayTraffic(state)} visitors`);
     element<HTMLProgressElement>("day-progress").value = state.daily.visitors / dayTraffic(state);
     text("setting-location", LOCATIONS[state.location].name);
     text("setting-rent", `${money(state.daily.rent)} / ${money(state.daily.moveFee)}`);
@@ -908,14 +1051,15 @@ function render(): void {
         .map(([id, item]) => id === "stand" ? STAND_NAMES[state.management.upgrades.stand]
             : `${item.name} ${state.management.upgrades[id as Upgrade]}/${item.prices.length}`).join(" · ") || "No upgrades");
     text("setting-management", `${STAFF[state.management.staff].name} / ${ADS[state.management.advertising].name}`);
-    text("setting-capacity", capacity(state) + " cups");
+    text("setting-capacity", automatic ? "Automatic supplies" : capacity(state) + " cups");
     for (const item of ["lemon", "sugar", "ice"] as const) text("setting-" + item, String(state.plan.recipe[item]));
     const target = state.pendingLocation ?? state.location;
     const due = openingBill();
     text("management-bill", `Opening bill ${money(due)} | Wages ${money(pricesFor(state).wages[state.management.staff])} | Ads ${money(pricesFor(state).advertising[state.management.advertising])}`);
-    const bankrupt = isBankrupt(state);
-    element("business-warning").hidden = !prep || (!bankrupt && state.cash >= due && !state.pendingLocation);
-    text("business-warning", bankrupt ? (state.business
+    const bankrupt = !automatic && isBankrupt(state);
+    element("business-warning").hidden = !prep || (!bankrupt && state.cash >= due && (portraitEnabled || !state.pendingLocation));
+    text("business-warning", bankrupt && portraitEnabled ? "Not enough cash or stock to open. Confirm New business to restart."
+        : bankrupt ? (state.business
         ? "Not enough cash or stock to resume today's paid recipe. Export your save or confirm New business to restart."
         : "Not enough cash or stock for a paper cup, even with a zero-ingredient recipe. Export your save or confirm New business to restart.")
         : state.cash < due ? "Opening costs exceed cash. Reduce ads, dismiss staff or use Rent to return to the free Neighborhood."
@@ -961,6 +1105,10 @@ function render(): void {
     if (ended) text("goal", "30-day challenge complete.");
     scene.refresh();
     localize(app);
+    if (mobileSettlement && portraitViewport.matches && !portraitBriefing.open && !menuOpen) {
+        portraitBriefing.showModal();
+        element("portrait-briefing-title").focus({ preventScroll: true });
+    }
     localize(helpDialog);
     element<HTMLSelectElement>("language").value = locale();
     if (menuOpen) menu.render();
@@ -1072,6 +1220,7 @@ async function readCompanies(): Promise<void> {
     await companies.load(currentCompanySave());
 }
 const menu = new StartMenu({
+    singleSave: portraitEnabled,
     companies: () => companies.companies,
     active: () => companies.active,
     blocked: () => companies.blocked || saveBlocked || closing || importing,
@@ -1128,7 +1277,11 @@ menuButton.onclick = showMainMenu;
 app.hidden = true;
 app.inert = true;
 pendingRestore = restore().then(async () => {
-    try { await readCompanies(); menu.show(saveBlocked ? "Existing save is protected. Import a compatible backup." : ""); }
+    try {
+        await readCompanies();
+        if (portraitEnabled && !saveBlocked && !companies.blocked) enterCompany();
+        else menu.show(saveBlocked ? (portraitEnabled ? "Save could not be restored." : "Existing save is protected. Import a compatible backup.") : "");
+    }
     catch (error) { menu.show(error instanceof Error ? error.message : "Company list could not be restored."); }
 });
 

@@ -18,6 +18,7 @@ import { createMapOcclusion } from "./map-occlusion";
 
 interface StreetHooks {
     state: () => State;
+    location: () => LocationId;
     street: () => StreetDay | null;
     tick: () => void;
     changed: () => void;
@@ -209,27 +210,27 @@ export class StreetScene extends Phaser.Scene {
             this.game.loop.sleep();
             return;
         }
-        const state = this.hooks.state();
-        for (const image of this.occlusion) image.setVisible(state.location === "neighborhood");
-        const ground = MAP_LAYOUTS[state.location].ground;
+        const state = this.hooks.state(), location = this.hooks.location();
+        for (const image of this.occlusion) image.setVisible(location === "neighborhood");
+        const ground = MAP_LAYOUTS[location].ground;
         const x = ground[0] * 640 / 300, y = ground[1] * 512 / 240;
         const level = state.management.upgrades.stand, size = standSize(level);
-        const flip = standFlip(MAP_LAYOUTS[state.location].facing);
+        const flip = standFlip(MAP_LAYOUTS[location].facing);
         this.cart?.setTexture(`stand-${level}`).setDisplaySize(size.width, size.height)
             .setOrigin(flip ? 1 - size.originX : size.originX, size.originY)
             .setFlipX(flip).setPosition(x, y).setDepth(y);
         this.game.canvas.setAttribute("data-stand-level", String(level));
         this.game.canvas.setAttribute("data-stand-texture", this.cart?.texture.key ?? "");
         this.game.canvas.setAttribute("data-stand-name", STAND_NAMES[level]);
-        this.game.canvas.setAttribute("data-stand-facing", MAP_LAYOUTS[state.location].facing);
-        this.game.canvas.setAttribute("data-map-source-width", String(this.textures.get(`map-source-${state.location}`).getSourceImage().width));
-        this.game.canvas.setAttribute("data-map-texture-width", String(this.textures.get(state.location).getSourceImage().width));
-        this.game.canvas.setAttribute("aria-label", `${STAND_NAMES[level]} at ${LOCATIONS[state.location].street}. People walk, queue, buy or leave.`);
-        if (this.background?.texture.key !== state.location) {
-            this.background?.setTexture(state.location).setDisplaySize(640, 512);
+        this.game.canvas.setAttribute("data-stand-facing", MAP_LAYOUTS[location].facing);
+        this.game.canvas.setAttribute("data-map-source-width", String(this.textures.get(`map-source-${location}`).getSourceImage().width));
+        this.game.canvas.setAttribute("data-map-texture-width", String(this.textures.get(location).getSourceImage().width));
+        this.game.canvas.setAttribute("aria-label", `${STAND_NAMES[level]} at ${LOCATIONS[location].street}. People walk, queue, buy or leave.`);
+        if (this.background?.texture.key !== location) {
+            this.background?.setTexture(location).setDisplaySize(640, 512);
         }
         const weather = effectiveWeather(state);
-        this.sky?.setAlpha(state.location === "mall" ? 0 : weather.label === "Rainy" ? 0.19 : weather.label === "Cloudy" ? 0.08 : 0);
+        this.sky?.setAlpha(location === "mall" ? 0 : weather.label === "Rainy" ? 0.19 : weather.label === "Cloudy" ? 0.08 : 0);
         const street = this.hooks.street();
         if (!street || (street.game.phase !== "selling" && street.walking.length === 0)) {
             this.game.loop.sleep();

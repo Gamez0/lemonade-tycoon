@@ -1,4 +1,4 @@
-import { drawVisitor, settleVisitor, dayTraffic, capacity, isPurchaseFirst } from "./game";
+import { drawVisitor, settleVisitor, dayTraffic, canServe, isPurchaseFirst } from "./game";
 import type { CustomerEvent, State, Visitor } from "./game";
 import { CUSTOMERS } from "../content/catalog";
 import { STAFF } from "../content/management";
@@ -73,12 +73,12 @@ export function tickStreet(day: StreetDay): { day: StreetDay; events: CustomerEv
             const draw = drawVisitor(game, arrived + 1);
             game = draw.state;
             arrived++;
-            if (draw.visitor.intent === "buy" && capacity(game) > 0) waiting.push({ visitor: draw.visitor, joinedAt: tick });
+            if (draw.visitor.intent === "buy" && canServe(game)) waiting.push({ visitor: draw.visitor, joinedAt: tick });
             else settle(draw.visitor);
         }
         const patient: WaitingVisitor[] = [];
         for (const person of waiting) {
-            if (capacity(game) === 0) settle(person.visitor);
+            if (!canServe(game)) settle(person.visitor);
             else if (tick - person.joinedAt >= visitorPatienceTicks(day, person.visitor)) settle(person.visitor, "abandoned");
             else patient.push(person);
         }
@@ -87,7 +87,7 @@ export function tickStreet(day: StreetDay): { day: StreetDay; events: CustomerEv
             settle(serving.visitor);
             serving = null;
         }
-        if (capacity(game) === 0 && waiting.length) {
+        if (!canServe(game) && waiting.length) {
             for (const person of waiting) settle(person.visitor);
             waiting = [];
         }
