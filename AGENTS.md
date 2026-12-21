@@ -113,3 +113,12 @@ Linux browser/file-storage results cannot establish Windows package acceptance.
   actual test results, remaining gates and the next action in `docs/cloud-work.md`.
 - A work document is not a scheduler. Never claim a run, schedule or budget cap
   is active unless the corresponding service confirms it.
+
+## Focused navigation
+
+- Use [the code map](docs/CODEMAP.md) to locate affected symbols, callers and
+  tests. Expand to full files when the change requires broader context.
+- Keep the latest checkpoints in `docs/cloud-work.md`. Search the linked archive
+  by topic when historical evidence is needed. Update the map when files move.
+- Run focused tests first, retain required integration checks, summarize passing
+  output and inspect failures in detail.
