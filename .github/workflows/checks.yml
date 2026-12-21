@@ -10,7 +10,30 @@ concurrency:
 permissions:
     contents: read
 jobs:
+    scope:
+        runs-on: ubuntu-24.04
+        timeout-minutes: 5
+        outputs:
+            simulation: ${{ steps.files.outputs.simulation }}
+            windows: ${{ steps.files.outputs.windows }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 2
+                  persist-credentials: false
+            - run: node --test tests/check-scope.cjs
+            - id: files
+              env:
+                  BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+              run: |
+                  # Multi-commit pushes may start before the shallow checkout.
+                  if [[ "$GITHUB_EVENT_NAME" == push && "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] && ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+                      git fetch --no-tags --depth=1 origin "$BASE_SHA" || echo "Falling back to full checks"
+                  fi
+                  node scripts/check-scope.cjs
     simulation:
+        needs: scope
+        if: ${{ !cancelled() && (needs.scope.result != 'success' || needs.scope.outputs.simulation != 'false') }}
         runs-on: ubuntu-24.04
         timeout-minutes: 15
         steps:
@@ -34,10 +57,14 @@ jobs:
                   path: test-results/
                   retention-days: 7
     windows:
+        needs: scope
+        if: ${{ !cancelled() }}
+        with:
+            run_suite: ${{ needs.scope.result != 'success' || needs.scope.outputs.windows != 'false' }}
         uses: ./.github/workflows/windows-package.yml
     deploy:
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        needs: [simulation, windows]
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.scope.outputs.simulation == 'true' && needs.scope.outputs.windows == 'true'
+        needs: [scope, simulation, windows]
         permissions:
             contents: write
         uses: ./.github/workflows/deploy.yml

@@ -1,11 +1,17 @@
 name: Windows package saves
 on:
     workflow_call:
+        inputs:
+            run_suite:
+                type: boolean
+                default: true
     workflow_dispatch:
 permissions:
     contents: read
 jobs:
     packaged-saves:
+        # Keep the required check visible even when no Windows runner is needed.
+        if: github.event_name == 'workflow_dispatch' || inputs.run_suite
         runs-on: windows-latest
         timeout-minutes: 20
         steps:
